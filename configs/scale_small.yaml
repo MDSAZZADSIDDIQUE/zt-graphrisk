@@ -1,0 +1,20 @@
+# Small, fast configuration: runs end-to-end in a few minutes and fits in 4 GB VRAM.
+# This is the canonical smoke/demo config used in the README and acceptance test.
+base: default.yaml
+
+data:
+  users: 60
+  apps: 12
+  resources: 20
+  departments: 4
+  days: 7
+  events_per_user_day: 5
+  window_hours: 6
+  attack_prevalence: 0.06
+
+model:
+  hidden_dim: 32
+  num_layers: 2
+
+train:
+  epochs: 15

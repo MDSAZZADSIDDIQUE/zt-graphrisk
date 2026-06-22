@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=68", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "zt-graphrisk"
+version = "0.1.0"
+description = "Dynamic Identity Graph Learning for Explainable Zero-Trust Risk Scoring (research prototype)."
+readme = "README.md"
+requires-python = ">=3.11"
+license = { text = "MIT" }
+authors = [{ name = "ZT-GraphRisk Authors" }]
+dependencies = [
+  "numpy>=1.24,<3",
+  "pandas>=2.0",
+  "scikit-learn>=1.3",
+  "scipy>=1.11",
+  "networkx>=3.1",
+  "matplotlib>=3.7",
+  "PyYAML>=6.0",
+  "tqdm>=4.66",
+  "joblib>=1.3",
+  "torch>=2.2",
+]
+
+[project.optional-dependencies]
+xgboost = ["xgboost>=2.0"]
+pyg = ["torch_geometric>=2.5"]
+dev = ["pytest>=7.4"]
+
+[project.scripts]
+zt-graphrisk = "zt_graphrisk.run:main"
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["zt_graphrisk*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-q"
+filterwarnings = ["ignore::DeprecationWarning"]

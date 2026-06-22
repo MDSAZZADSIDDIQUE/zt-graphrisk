@@ -1,0 +1,106 @@
+# ZT-GraphRisk base configuration.
+# scale_small.yaml / scale_large.yaml inherit this via `base: default.yaml`
+# and override individual keys (deep-merged by zt_graphrisk.config.load_config).
+
+seed: 42
+
+# Compute --------------------------------------------------------------------
+device: auto          # auto | cuda | cpu  (auto = CUDA if available else CPU)
+max_vram_gb: 3.6      # soft guard; the model auto-shrinks rather than OOM the 4 GB GTX 1650
+amp: true             # torch.cuda.amp autocast (ignored on CPU)
+num_threads: 6        # torch CPU thread cap (Ryzen 5 3550H = 4c/8t)
+
+output_dir: results
+run_dir: runs
+data_path: data/synthetic/events.csv
+
+# Synthetic data generator ---------------------------------------------------
+data:
+  start_ts: "2026-01-05T08:00:00"   # fixed (no wall-clock) for reproducibility
+  users: 120
+  devices_per_user: 1.3             # mean home devices per user (>=1)
+  shared_device_fraction: 0.10      # devices shared across users (kiosks, service hosts)
+  apps: 16
+  resources: 30
+  departments: 5
+  service_account_fraction: 0.04
+  admin_fraction: 0.07
+  days: 12
+  events_per_user_day: 6
+  window_hours: 6                   # temporal snapshot width
+  attack_prevalence: 0.05           # fraction of users hit by an attack campaign
+  benign_anomaly_rate: 0.06         # benign-but-unusual events (travel, new device, off-hours)
+  attack_subtlety: 0.5              # 0 = blatant, 1 = stealthy (reuses familiar context)
+  label_noise_rate: 0.0             # fraction of labels flipped (robustness stress; eval only)
+  missingness_rate: 0.0             # fraction of fields blanked (robustness stress)
+  attacks:                          # attack types to inject + relative campaign weights
+    ato: 1.0
+    token_theft: 1.0
+    insider: 1.0
+    lateral: 1.0
+
+# Temporal graph -------------------------------------------------------------
+graph:
+  add_reverse_edges: true           # message passing both directions
+  effective_user_resource_edge: true
+
+# Temporal GNN model ---------------------------------------------------------
+model:
+  hidden_dim: 48
+  num_layers: 2
+  dropout: 0.10
+  conv: sage                        # sage | gat
+  temporal: true                    # GRUCell carries node state across snapshots (false => static)
+  negative_ratio: 1.0               # negative edges sampled per observed edge
+
+# Training -------------------------------------------------------------------
+train:
+  epochs: 20
+  lr: 0.005
+  weight_decay: 1.0e-5
+  early_stop_patience: 5
+  val_fraction: 0.2                 # benign-heavy split for early stopping + calibration
+  grad_clip: 2.0
+
+# Risk scoring + propagation -------------------------------------------------
+risk:
+  propagation: true                 # C2 switch: propagate anomaly over the identity graph
+  propagation_alpha: 0.55           # teleport / restart mixing (personalized-PageRank style)
+  propagation_steps: 4
+  fuse_deviation: true              # fuse normalcy anomaly with behavioural-deviation features
+  deviation_weight: 0.35
+  calibration: isotonic             # isotonic | platt | none
+
+# Zero-trust policy simulation -----------------------------------------------
+policy:
+  thresholds:                       # risk in [0,1] -> action
+    step_up: 0.40
+    restrict: 0.60
+    block: 0.75
+    quarantine: 0.90
+  sweep_points: 25
+
+# Evaluation -----------------------------------------------------------------
+eval:
+  alert_threshold: 0.50
+  per_attack_breakdown: true
+
+# Explanations ---------------------------------------------------------------
+explain:
+  top_k_edges: 8
+  max_examples: 12
+
+# Baselines / ablations to run ----------------------------------------------
+baselines:
+  rules: true
+  isolation_forest: true
+  per_user_ae: true
+  static_gnn: true                  # C3 ablation (no temporal recurrence)
+  no_propagation: true              # C2 ablation
+  supervised_ablation: true         # labelled-fraction upper-bound probe
+  supervised_label_fraction: 0.10
+
+# Optional exporters (off by default; no runtime service dependency) ---------
+export:
+  neo4j: false
+  elk: false

@@ -1,0 +1,24 @@
+# Larger configuration. Still engineered to fit the 4 GB GTX 1650: the trainer
+# processes one snapshot at a time and auto-shrinks hidden_dim if max_vram_gb
+# would be exceeded (logged warning rather than an OOM crash).
+base: default.yaml
+
+device: auto
+max_vram_gb: 3.6
+
+data:
+  users: 300
+  apps: 18
+  resources: 50
+  departments: 8
+  days: 21
+  events_per_user_day: 8
+  window_hours: 6
+  attack_prevalence: 0.04
+
+model:
+  hidden_dim: 64
+  num_layers: 2
+
+train:
+  epochs: 25
