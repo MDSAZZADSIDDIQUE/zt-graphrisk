@@ -68,6 +68,8 @@ train:
   early_stop_patience: 5
   val_fraction: 0.2                 # benign-heavy split for early stopping + calibration
   grad_clip: 2.0
+  tbptt: 4                          # truncated-BPTT window (snapshots) the GRU trains over;
+                                    # 1 = myopic (never trains the recurrence). Small => fits 4 GB.
 
 # Risk scoring + propagation -------------------------------------------------
 risk:

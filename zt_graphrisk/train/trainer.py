@@ -117,6 +117,11 @@ class TemporalTrainer:
         scaler = torch.amp.GradScaler("cuda", enabled=(amp and self.device.type == "cuda"))
         clip = float(tcfg["grad_clip"])
         patience = int(tcfg["early_stop_patience"])
+        # Truncated BPTT window: gradients flow across up to `tbptt` snapshots so
+        # the GRU actually learns temporal dependencies (length 1 never trains the
+        # recurrence -- an unfair test of C3). Each snapshot is small, so a window
+        # of a few is well within 4 GB; the OOM guard shrinks if a big config bites.
+        tbptt = max(1, int(tcfg.get("tbptt", 4)))
         offsets = self.tg.type_offsets
         n = self.tg.num_nodes
 
@@ -128,6 +133,8 @@ class TemporalTrainer:
             self.gnn.train(); self.head.train()
             state = self.gnn.init_state(n, self.device)
             ep_loss, n_steps = 0.0, 0
+            chunk: list[torch.Tensor] = []   # per-snapshot losses in the live TBPTT window
+            since = 0                        # snapshots since the last truncation
             for snap in self.tg.snapshots:
                 x = snap.node_x.to(self.device)
                 ei = snap.edge_index.to(self.device)
@@ -135,18 +142,16 @@ class TemporalTrainer:
                     h = self.gnn.encode(x, ei)
                     state = self.gnn.step(h, state)
                     if snap.index in self.train_snaps and snap.num_events > 0:
-                        loss = self._snap_loss(state, snap, offsets, n)
-                    else:
-                        loss = None
-                if loss is not None:
-                    opt.zero_grad(set_to_none=True)
-                    scaler.scale(loss).backward()
-                    scaler.unscale_(opt)
-                    torch.nn.utils.clip_grad_norm_(params, clip)
-                    scaler.step(opt)
-                    scaler.update()
-                    ep_loss += float(loss.detach()); n_steps += 1
-                state = state.detach()
+                        chunk.append(self._snap_loss(state, snap, offsets, n))
+                since += 1
+                if since >= tbptt:
+                    upd = self._apply_update(opt, scaler, params, clip, chunk)
+                    if upd is not None:
+                        ep_loss += upd; n_steps += 1
+                    state = state.detach(); chunk = []; since = 0
+            upd = self._apply_update(opt, scaler, params, clip, chunk)  # flush remainder
+            if upd is not None:
+                ep_loss += upd; n_steps += 1
             val_loss = self._sequence_val_loss(offsets, n, amp)
             history.append({"epoch": epoch, "train_loss": ep_loss / max(1, n_steps), "val_loss": val_loss})
             logger.info("epoch %02d | train %.4f | val %.4f", epoch, ep_loss / max(1, n_steps), val_loss)
@@ -166,6 +171,20 @@ class TemporalTrainer:
             alloc, total = vram_gb(self.device)
             logger.info("Peak VRAM after training: %.3f / %.2f GB.", alloc, total)
         return history
+
+    def _apply_update(self, opt, scaler, params, clip, chunk):
+        """One optimizer step over the accumulated TBPTT-window losses. Returns the
+        (detached) mean loss for logging, or None if the window had no train events."""
+        if not chunk:
+            return None
+        loss = torch.stack(chunk).mean()
+        opt.zero_grad(set_to_none=True)
+        scaler.scale(loss).backward()
+        scaler.unscale_(opt)
+        torch.nn.utils.clip_grad_norm_(params, clip)
+        scaler.step(opt)
+        scaler.update()
+        return float(loss.detach())
 
     def _snap_loss(self, state, snap, offsets, n):
         """Reconstruction MSE (primary) + weighted auxiliary link BCE."""
