@@ -7,7 +7,8 @@ seed: 42
 # Compute --------------------------------------------------------------------
 device: auto          # auto | cuda | cpu  (auto = CUDA if available else CPU)
 max_vram_gb: 3.6      # soft guard; the model auto-shrinks rather than OOM the 4 GB GTX 1650
-amp: true             # torch.cuda.amp autocast (ignored on CPU)
+amp: false            # torch.cuda.amp autocast. Off by default for bit-exact
+                      # reproducibility; enable for memory headroom on big configs.
 num_threads: 6        # torch CPU thread cap (Ryzen 5 3550H = 4c/8t)
 
 output_dir: results
@@ -51,7 +52,13 @@ model:
   dropout: 0.10
   conv: sage                        # sage | gat
   temporal: true                    # GRUCell carries node state across snapshots (false => static)
-  negative_ratio: 1.0               # negative edges sampled per observed edge
+  negative_ratio: 1.0               # negative edges sampled per observed edge (link aux task)
+  # Normalcy = graph-autoencoder reconstruction error of an event's context from
+  # its entities' embeddings (avoids link-prediction popularity bias). A small
+  # link/negative-sampling term regularises embeddings but is kept out of the
+  # anomaly score by default (it is popularity-biased on dense attack bursts).
+  link_weight: 0.5                  # weight of the auxiliary link-BCE in the training loss
+  anomaly_link_weight: 0.0          # blend of (1 - link_prob) into the anomaly score
 
 # Training -------------------------------------------------------------------
 train:
@@ -84,6 +91,9 @@ policy:
 eval:
   alert_threshold: 0.50
   per_attack_breakdown: true
+  holdout_fraction: 0.40    # last 40% of snapshots = strict temporal hold-out
+                            # (all detection metrics computed here; calibration
+                            #  + operating thresholds fit on the earlier split)
 
 # Explanations ---------------------------------------------------------------
 explain:
