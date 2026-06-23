@@ -183,6 +183,12 @@ python -m pytest          # 43 tests: schema, generator, graph/leakage/causality
   tenant. The contribution is the method and the honest, reproducible comparison.
 - Propagation helps multi-hop/lateral attacks but **not** single-actor insider
   abuse, where there is no malicious path to propagate along — reported as-is.
+- **The edge is regime-dependent, and we report it honestly.** On the sparser
+  `scale_large` run (~1.4% prevalence) the graph-vs-baseline (C1) and
+  explanation-localization (C4) advantages persist, but the temporal-vs-static
+  gain (C3) washes out (essentially tied) and propagation becomes attack-type
+  specific (C2 partial). The method's advantage is clearest when the attack
+  signal is not vanishingly rare; this is stated rather than hidden.
 - `scale_small`/`scale_large` are modest by design; the priority is correctness
   and reproducibility on 4 GB hardware over raw scale.
 

@@ -12,9 +12,12 @@ data:
   resources: 50
   departments: 8
   days: 21
-  events_per_user_day: 8
+  events_per_user_day: 6
   window_hours: 6
-  attack_prevalence: 0.04
+  # Enough campaigns that every attack type still has positives in the 40% temporal
+  # hold-out (at very low prevalence some types get zero eval positives -> nan
+  # metrics, a degenerate experiment rather than a hard one). ~0.12*300 users hit.
+  attack_prevalence: 0.12
 
 model:
   hidden_dim: 64
