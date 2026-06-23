@@ -21,6 +21,12 @@ data/**/*.cypher
 runs/
 *.pt
 
+# Generated figures (matplotlib embeds a timestamp -> non-reproducible bytes) and
+# the verbose per-event explanations. The reproducible text artifacts under
+# results/ (REPORT.md, tables/*.csv, tables/*.tex) ARE committed as a reference.
+results/figures/
+results/explanations.json
+
 # Keep directory placeholders
 !data/.gitkeep
 !.gitignore

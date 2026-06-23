@@ -1,0 +1,15 @@
+\begin{table}
+\caption{Research claim verdicts.}
+\label{tab:claims}
+\begin{tabular}{llll}
+\toprule
+claim & title & status & detail \\
+\midrule
+C1 & Graph beats user-level & supported & graph AUPRC=0.495 vs best baseline isolation\_forest=0.359 (gain=+0.136). \\
+C2 & Propagation helps lateral spread & supported & propagation AUPRC gain by type: ato=+0.064, token\_theft=+0.282, insider=-0.008, lateral=+0.054; target='lateral'. \\
+C3 & Temporal beats static & supported & temporal vs static: AUPRC gain=+0.072, AUROC gain=+0.054 (temporal 0.495/0.927, static 0.423/0.873). \\
+C4 & Explanations localize attacks & supported & precision@k=0.500 (lift 10.51x over prevalence 0.048); top-feature matches known signature in 85\% of attacks. \\
+C5 & Policy is operable & supported & at <= 1.0 false alerts/user-day: recall=0.630, precision=0.392, false alerts/user-day=0.286. \\
+\bottomrule
+\end{tabular}
+\end{table}
