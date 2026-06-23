@@ -22,6 +22,12 @@ def configure_logging(level: str | int = "INFO", log_file: str | Path | None = N
 
     if not _CONFIGURED:
         root.handlers.clear()
+        # On a Windows cp1252 console a stray non-ASCII char in a log line raises
+        # UnicodeEncodeError and would abort a long run; degrade gracefully.
+        try:
+            sys.stderr.reconfigure(errors="backslashreplace")
+        except (AttributeError, ValueError):
+            pass
         stream = logging.StreamHandler(sys.stderr)
         stream.setFormatter(logging.Formatter(_FMT, _DATEFMT))
         root.addHandler(stream)

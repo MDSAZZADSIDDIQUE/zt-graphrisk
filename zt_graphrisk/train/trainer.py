@@ -46,6 +46,7 @@ class ScoredEvents:
     event_snapshot: np.ndarray   # snapshot index per event
     train_mask: np.ndarray       # events in the calibration/training region
     eval_mask: np.ndarray        # events in the temporal hold-out
+    residual_sq: np.ndarray      # per-event per-feature decoder error [num_events, edge_dim]
     node_risk: dict = field(default_factory=dict)   # snap_index -> propagated node risk [N]
     embeddings: dict = field(default_factory=dict)  # snap_index -> node embeddings [N,H]
 
@@ -227,6 +228,7 @@ class TemporalTrainer:
         n = self.tg.num_nodes
         num_events = self.tg.num_events
         recon_err = np.zeros(num_events, dtype=np.float64)
+        residual_sq = np.zeros((num_events, self.tg.fe), dtype=np.float32)
         link_prob = np.zeros(num_events, dtype=np.float64)
         ev_snap = np.full(num_events, -1, dtype=np.int64)
         feats_all = np.zeros((num_events, self.tg.fe), dtype=np.float32)
@@ -249,10 +251,12 @@ class TemporalTrainer:
             a = snap.ev_app.to(self.device); r = snap.ev_resource.to(self.device)
             f = snap.ev_feat.to(self.device)
             recon = self.head.reconstruct(state, u, d, a, r)
-            err = ((recon - f) ** 2).mean(-1).cpu().numpy()
+            res_sq = ((recon - f) ** 2).cpu().numpy()
+            err = res_sq.mean(-1)
             lp = torch.sigmoid(self.head.link_logit(state, u, d, a, r, f)).cpu().numpy()
             gidx = snap.ev_global.numpy()
             recon_err[gidx] = err
+            residual_sq[gidx] = res_sq
             link_prob[gidx] = lp
             ev_snap[gidx] = snap.index
             feats_all[gidx] = snap.ev_feat.numpy()
@@ -293,7 +297,7 @@ class TemporalTrainer:
         return ScoredEvents(
             anomaly=anomaly, raw_risk=raw_risk, final_uncalibrated=final_uncal, risk=risk,
             event_snapshot=ev_snap, train_mask=train_mask, eval_mask=eval_mask,
-            node_risk=node_risk, embeddings=embeddings,
+            residual_sq=residual_sq, node_risk=node_risk, embeddings=embeddings,
         )
 
     # --- persistence --------------------------------------------------------
