@@ -1,0 +1,594 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% ZT-GraphRisk -- conference paper.
+% Compile with pdflatex (3x for cross-references). IEEEtran.cls is in this folder.
+% TODO(author): replace the author block below with the final author/affiliation list.
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
+\usepackage{url}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{document}
+
+\title{ZT-GraphRisk: Dynamic Identity Graph Learning for Explainable Zero-Trust Risk Scoring}
+
+\author{\IEEEauthorblockN{Md Sazzad Siddique}
+\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
+\textit{Affiliation (please update)}\\
+Dhaka, Bangladesh \\
+ai.iplit@inceptapharma.com}
+}
+
+\maketitle
+
+\begin{abstract}
+Zero-trust security makes identity the primary control plane, yet most user and
+entity behaviour analytics still score each account in isolation, miss the
+multi-hop relationships that lateral movement exploits, and emit uncalibrated,
+opaque alerts. We present ZT-GraphRisk, an end-to-end and fully reproducible
+pipeline that models an enterprise as a dynamic identity graph and learns
+normal behaviour without attack labels. A temporal graph neural network with a
+graph-autoencoder objective turns reconstruction error into a per-event anomaly
+signal; this avoids a popularity bias we observed in link-prediction normalcy
+that scored dense attack bursts as more normal. A personalized-PageRank-style
+mechanism then propagates risk along identity-to-resource edges, and the
+calibrated score drives a simulated zero-trust enforcement policy with built-in
+feature- and neighbour-level explanations. We evaluate five pre-registered
+claims on labelled synthetic logs under a strict temporal hold-out, reporting
+results honestly, including where claims fail. On the canonical setting the
+graph model reaches 0.927 area under the receiver operating characteristic
+curve and clearly beats user-level baselines, propagation helps the multi-hop
+lateral and token-theft cases it targets, temporal recurrence beats a static
+graph, explanations localize attacks with a 10.5x precision lift, and the
+policy catches 63\% of attacks at 0.29 false alerts per user-day. On a sparser,
+larger setting the graph and explanation advantages persist while the temporal
+gain washes out, a regime dependence we state rather than hide. All metrics come
+from real runs that reproduce bit-identically on a 4\,GB consumer GPU.
+\end{abstract}
+
+\begin{IEEEkeywords}
+zero trust, identity security, graph neural networks, anomaly detection, risk
+propagation, explainability, lateral movement, probability calibration.
+\end{IEEEkeywords}
+
+\section{Introduction}
+The enterprise perimeter has dissolved. With cloud applications, remote work and
+federated single sign-on, the meaningful boundary is no longer the network but
+the \emph{identity}: who is acting, from which device, against which resource.
+Zero-trust architecture~\cite{nist207} codifies this shift, mandating
+continuous, per-request evaluation of risk rather than one-time authentication.
+A continuous risk score is therefore the core primitive of a zero-trust control
+plane.
+
+The attacks that matter in this setting are identity-centric. Account takeover
+(ATO) rides stolen or phished credentials from anomalous geographies; token and
+session theft replays a valid session from a new device; insider abuse exfiltrates
+data using legitimate access; and lateral movement hops across devices and
+resources to expand a foothold. The last two are precisely the cases where
+single-account analytics struggle: insider abuse looks individually normal, and
+lateral movement is only visible as a \emph{pattern across entities}.
+
+Most deployed user and entity behaviour analytics (UEBA) score each identity in
+isolation with per-user statistical or autoencoder models. This design has three
+recurring weaknesses. First, it ignores the relational structure---the shared
+devices, applications and resources---through which a compromise actually
+spreads. Second, it produces uncalibrated scores, so the operating threshold is
+guesswork and analysts drown in false positives. Third, the scores are opaque:
+an alert that cannot say \emph{why} an event is risky cannot be triaged or
+trusted.
+
+ZT-GraphRisk addresses these weaknesses jointly. We model the event stream as a
+\emph{dynamic identity graph}, one snapshot per time window, and learn normal
+behaviour with a temporal graph neural network (GNN) trained purely on the
+benign-dominated stream---no attack labels are used at training. Anomaly is the
+reconstruction error of a graph autoencoder over each event's context. We then
+\emph{propagate} risk along identity-to-resource edges so that a compromised
+account elevates the risk of the resources it touches, and explain each alert
+through the features the model failed to reconstruct and the highest-risk
+connected identities. A calibrated score feeds a simulated zero-trust policy.
+
+Our central commitment is honest, reproducible evaluation. We register five
+claims in advance and test each with a fixed decision rule on labelled synthetic
+logs under a strict temporal hold-out, reporting verdicts of
+\emph{supported}, \emph{partial} or \emph{not supported}. Ground-truth labels
+are emitted for scoring only and never consumed as features (enforced by tests);
+two independent runs reproduce bit-identically. Contributions:
+
+\begin{itemize}
+\item An end-to-end, reproducible pipeline---synthetic generation with labelled
+attacks, dynamic temporal-graph construction, leakage-safe causal features,
+temporal-GNN normalcy, risk propagation, explanations, and zero-trust policy
+simulation---that runs within 4\,GB of GPU memory.
+\item A reconstruction-based temporal graph-autoencoder normalcy model that
+avoids a link-prediction popularity bias which, in our experiments, scored dense
+attack bursts as \emph{more} normal (area under the receiver operating
+characteristic curve, AUROC, 0.37 vs.\ 0.88).
+\item A personalized-PageRank-style risk-propagation mechanism over the identity
+graph, with an honest per-attack-type analysis of when it helps and when it does
+not.
+\item Built-in explanations (feature and graph-neighbour attribution) and a
+calibrated, operable policy with a published operating frontier.
+\item A pre-registered, leakage-safe, fully reproducible evaluation of five
+claims across two scales---including negative and partial results.
+\end{itemize}
+
+\section{Related Work}
+\textbf{Behaviour analytics and insider-threat detection.} Classical anomaly
+detection~\cite{chandola} and deep per-user models~\cite{tuor} score accounts
+individually. They capture temporal novelty but not cross-entity structure, and
+typically report ranking metrics without calibration or explanations. Isolation
+Forest~\cite{iforest} is a strong, widely used point-anomaly baseline that we
+include.
+
+\textbf{Graph anomaly detection.} Graphs expose relational anomalies invisible
+to per-entity models~\cite{akoglu}. Streaming graph methods detect abnormal
+subgraphs, but many target a single global graph rather than an evolving,
+typed identity graph with per-event scoring.
+
+\textbf{Graph neural networks.} GCN~\cite{gcn}, GraphSAGE~\cite{graphsage} and
+graph attention~\cite{gat} are the standard encoders; we use a SAGE/attention
+message-passing layer. Dynamic and temporal GNNs---EvolveGCN~\cite{evolvegcn},
+DySAT~\cite{dysat} and Temporal Graph Networks~\cite{tgn}; see the survey
+of~\cite{kazemi}---add recurrence or temporal attention. We adopt a lightweight
+gated recurrent unit~\cite{gru} over snapshots and test whether the recurrence
+actually helps.
+
+\textbf{Lateral-movement detection} has been studied as a graph and
+path problem~\cite{hopper}. Our propagation step is complementary: rather than
+classify paths, it diffuses an unsupervised anomaly signal along the graph.
+
+\textbf{Zero trust, calibration and explainability.} NIST SP~800-207~\cite{nist207}
+frames the policy problem. Modern neural scores are miscalibrated~\cite{guo};
+isotonic and Platt scaling~\cite{niculescu} restore calibration without changing
+ranking, which we use and analyse. For attributions, GNNExplainer~\cite{gnnexplainer}
+learns post-hoc masks; we instead derive cheap, faithful explanations directly
+from reconstruction residuals and propagated neighbour risk.
+
+To our knowledge, no prior system combines unsupervised temporal-graph normalcy,
+identity-risk propagation, calibrated policy simulation, and built-in
+explanations under a single reproducible, honestly-evaluated pipeline.
+
+\begin{figure*}[t]
+\centering
+\begin{tikzpicture}[
+  node distance=6mm and 7mm,
+  box/.style={draw, rounded corners, align=center, minimum height=10mm,
+    minimum width=18mm, font=\footnotesize, fill=blue!4},
+  io/.style={draw, align=center, minimum height=10mm, font=\footnotesize,
+    fill=gray!8},
+  outbox/.style={draw, rounded corners, align=center, minimum height=10mm,
+    font=\footnotesize, fill=green!6},
+  arr/.style={-{Latex[length=2mm]}, thick}]
+\node[io] (logs) {Synthetic\\identity logs\\(labelled)};
+\node[box, right=of logs] (graph) {Dynamic\\identity graph\\(snapshots)};
+\node[box, right=of graph] (gnn) {Temporal GNN\\encoder\\(SAGE+GRU)};
+\node[box, right=of gnn] (ae) {Graph-AE\\normalcy\\(recon.\ error)};
+\node[box, right=of ae] (fuse) {Risk fusion\\+ calibration};
+\node[box, right=of fuse] (prop) {Risk\\propagation\\(PPR)};
+\node[outbox, above right=4mm and 7mm of prop] (expl) {Explanations\\(feature + graph)};
+\node[outbox, below right=4mm and 7mm of prop] (policy) {Zero-trust\\policy};
+\draw[arr] (logs) -- (graph);
+\draw[arr] (graph) -- (gnn);
+\draw[arr] (gnn) -- (ae);
+\draw[arr] (ae) -- (fuse);
+\draw[arr] (fuse) -- (prop);
+\draw[arr] (prop) -- (expl);
+\draw[arr] (prop) -- (policy);
+\end{tikzpicture}
+\caption{ZT-GraphRisk pipeline. Labelled synthetic logs become a dynamic,
+typed identity graph; a temporal GNN graph-autoencoder produces a per-event
+anomaly that is fused with an interpretable deviation prior and calibrated;
+risk is propagated along identity-to-resource edges; the score feeds
+explanations and a simulated zero-trust policy. Labels are used for evaluation
+only.}
+\label{fig:arch}
+\end{figure*}
+
+\section{Threat Model and Problem Formulation}
+\textbf{Event stream.} The input is a time-ordered stream of access events. Each
+event $e=(t, u, d, a, r, \mathbf{c})$ records a timestamp $t$, a user $u$, a
+device $d$, an application $a$, a resource $r$, and context $\mathbf{c}$
+(authentication method, result, geolocation, bytes, privilege, etc.). The four
+entity types form the node set of an identity graph.
+
+\textbf{Attacks.} We consider four identity-centric attack families: account
+takeover (ATO), token/session theft, insider abuse, and lateral movement. Each
+is injected as a multi-event \emph{campaign} with a recorded onset. ATO and
+token theft are short, context-anomalous bursts (impossible travel, new device);
+insider abuse is a slow, individually-plausible escalation; lateral movement
+spreads across devices and resources and is the canonical multi-hop case.
+
+\textbf{Task.} Assign every event a risk $\rho(e)\in[0,1]$ in an online,
+forward-looking manner. Ground-truth labels (\texttt{is\_malicious},
+\texttt{attack\_type}, \texttt{attack\_id}, \texttt{attack\_onset\_ts}) are used
+only to evaluate, never as model inputs (except for one explicitly flagged
+supervised reference).
+
+\textbf{Evaluation protocol.} Snapshots are split in time: the last 40\% form a
+strict temporal hold-out on which all detection metrics are computed.
+Calibration and operating thresholds are fit only on the earlier region.
+Features are \emph{causal} (each entity's novelty/recency uses only its prior
+history, with fixed bounded scales rather than dataset-global statistics) so no
+information crosses the time boundary.
+
+\section{ZT-GraphRisk Methodology}
+Fig.~\ref{fig:arch} shows the pipeline. We describe each stage.
+
+\subsection{Synthetic identity-log generation}
+Because labelled enterprise identity logs with known attack ground truth are not
+publicly shareable, we generate them. A population of users, devices,
+applications and resources with home geolocations and department structure emits
+session-structured benign events, including realistic \emph{benign anomalies}
+(travel, new device, off-hours) so that anomaly $\neq$ attack. Attack campaigns
+of the four families are then injected with onsets and per-event labels. The
+generator is seeded and deterministic, and the data is clearly labelled as
+synthetic; absolute numbers are therefore illustrative of the \emph{method},
+not of any real tenant.
+
+\subsection{Dynamic temporal identity graph}
+Events in a window of $w$ hours form one snapshot $G_\tau=(V,E_\tau)$. Nodes $V$
+are the union of all users, devices, applications and resources; typed edges
+connect the entities co-occurring in each event (user--device, device--app,
+app--resource, and an effective user--resource edge), with reverse edges for
+bidirectional message passing. Each event carries a 20-dimensional, leakage-safe
+edge-feature vector $\mathbf{x}_e$ (authentication one-hot, failure, log-bytes,
+cyclic hour, off-hours, geo-distance and impossible-travel flags, novelty
+indicators, session reuse, inter-event time, privilege). Node features aggregate
+an entity's causal history.
+
+\subsection{Temporal GNN encoder}
+For a snapshot we compute spatial embeddings with $L$ residual message-passing
+layers. With the GraphSAGE mean aggregator,
+\begin{equation}
+\mathbf{h}_i^{(l)} = \mathbf{h}_i^{(l-1)} + \sigma\!\Big(\mathrm{LN}\big(
+\mathbf{W}_s\mathbf{h}_i^{(l-1)} + \mathbf{W}_n\,\bar{\mathbf{h}}_{N(i)}^{(l-1)}
+\big)\Big),
+\label{eq:sage}
+\end{equation}
+where $\bar{\mathbf{h}}_{N(i)}=\frac{1}{|N(i)|}\sum_{j\in N(i)}\mathbf{h}_j$ is
+the neighbour mean, $\mathrm{LN}$ is layer normalization and $\sigma$ a ReLU. Let
+$\mathbf{h}_i^\tau$ be the final spatial embedding of node $i$ in snapshot
+$\tau$. A gated recurrent unit carries node state across snapshots,
+\begin{equation}
+\mathbf{z}_i^\tau = \mathrm{GRU}\big(\mathbf{h}_i^\tau,\ \mathbf{z}_i^{\tau-1}\big),
+\label{eq:gru}
+\end{equation}
+giving a temporal node embedding $\mathbf{z}_i^\tau$. To fit 4\,GB of GPU memory
+we use truncated back-propagation through time over a small window of snapshots;
+crucially, a window of length one never trains the recurrence and would make the
+temporal-vs-static comparison unfair (Sec.~\ref{sec:results}). The encoder is
+hand-rolled in pure PyTorch~\cite{pytorch} (no \texttt{torch\_geometric}
+dependency) and optimized with Adam~\cite{adam}, which keeps the build portable
+and fully deterministic.
+
+\subsection{Graph-autoencoder normalcy}
+We score normalcy by \emph{reconstruction}. A decoder predicts an event's
+context features from its four entity embeddings,
+\begin{equation}
+\hat{\mathbf{x}}_e = \mathrm{Dec}\big([\mathbf{z}_u^\tau;\mathbf{z}_d^\tau;
+\mathbf{z}_a^\tau;\mathbf{z}_r^\tau]\big),\quad
+a_e = \mathrm{clip}\!\Big(\tfrac{\lVert \mathbf{x}_e-\hat{\mathbf{x}}_e\rVert^2}
+{s_{95}},0,1\Big),
+\label{eq:recon}
+\end{equation}
+where $s_{95}$ is the 95th percentile of reconstruction error over the
+\emph{training} region (a label-free scale). Trained on the benign-dominated
+stream, the decoder reconstructs normal context well and unusual context poorly,
+so $a_e$ is the anomaly signal.
+
+We adopted this design after observing that an alternative link-prediction
+normalcy head suffered a severe \emph{popularity bias}: dense malicious bursts
+created many mutually-predictable edges and were scored as \emph{more} normal,
+yielding AUROC 0.37 (worse than random). Switching to reconstruction raised
+AUROC to 0.88 on the same data. An auxiliary link/negative-sampling term is kept
+to regularize embeddings but is excluded from the anomaly score by default.
+
+\subsection{Risk fusion and calibration}
+We fuse the learned anomaly with an interpretable behavioural-deviation prior
+$d_e=\mathrm{clip}(\mathbf{w}^\top\mathbf{x}_e,0,1)$ whose weights are a fixed
+analyst prior (not fit on labels), giving a raw risk
+\begin{equation}
+r_e = (1-\beta)\,a_e + \beta\,d_e .
+\label{eq:fuse}
+\end{equation}
+For operating thresholds and probabilistic reporting we calibrate $r_e$ with
+isotonic regression~\cite{niculescu} fit on disclosed training-region labels.
+Because isotonic calibration is monotone, it preserves ranking; we therefore
+compute ranking metrics (area under the precision--recall curve, AUPRC, and
+AUROC) on the \emph{uncalibrated} score and reserve calibration for thresholds
+and the expected calibration error.
+
+\subsection{Risk propagation}
+The core novelty diffuses risk over the identity graph so a compromised account
+elevates the resources it touches. We seed node risk by scatter-maximizing event
+raw risk onto its entities, then run a personalized-PageRank iteration~\cite{pagerank}
+\begin{equation}
+\mathbf{p}^{(k+1)} = (1-\alpha)\,\mathbf{s} + \alpha\,\tilde{\mathbf{A}}\,
+\mathbf{p}^{(k)},
+\label{eq:ppr}
+\end{equation}
+with restart vector $\mathbf{s}$ (the seeds), symmetric-normalized adjacency
+$\tilde{\mathbf{A}}$, teleport $\alpha$, for a few steps. An event's final risk
+combines its own raw risk with the propagated path risk through a
+probabilistic-OR, $\rho_e = 1-(1-r_e)(1-p_e)$, so propagation can only raise
+risk along genuine connections. The whole step is a handful of sparse
+matrix--vector products per snapshot.
+
+\subsection{Explanations}
+For each flagged event we report (i) the context features with the largest
+reconstruction residual---\emph{why this event is abnormal}---and (ii) the
+highest propagated-risk connected identities---\emph{why this is risky in the
+graph}. Both are read directly off quantities already computed, so explanations
+add negligible cost.
+
+\subsection{Zero-trust policy}
+The calibrated risk maps to escalating actions (allow, step-up authentication,
+restrict, block, quarantine) by threshold. Sweeping the threshold traces a
+recall vs.\ alert-budget frontier, from which we read an honest operating
+point---the achievable recall within a chosen false-alert budget---rather than a
+single cherry-picked number.
+
+\section{Experimental Setup}
+\textbf{Configurations.} Table~\ref{tab:configs} lists the two settings.
+\texttt{scale\_small} is the canonical run; \texttt{scale\_large} is a larger,
+sparser stress test.
+
+\begin{table}[t]
+\caption{Experimental configurations.}
+\label{tab:configs}
+\centering
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+ & \texttt{scale\_small} & \texttt{scale\_large} \\
+\midrule
+Users / days & 60 / 7 & 300 / 21 \\
+Events (malicious) & 2163 (72) & 38205 (278) \\
+Event prevalence & 3.33\% & 0.73\% \\
+Hold-out events (pos.) & 967 (46) & 14608 (209) \\
+Hidden dim / epochs & 48 / 15 & 64 / 25 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Hardware and reproducibility.} All runs target an NVIDIA GTX~1650
+(4\,GB) with a CPU fallback; the trainer processes one snapshot at a time and
+auto-shrinks on memory pressure, peaking below 0.1\,GB of GPU memory. Every run
+is seeded across Python, NumPy and PyTorch with deterministic kernels, records a
+config hash and environment fingerprint, and reproduces bit-identically across
+independent runs.
+
+\textbf{Baselines and ablations.} We compare against expert rules, Isolation
+Forest~\cite{iforest}, a per-user linear autoencoder (the ``user-level''
+contrast), and a labelled-fraction supervised logistic probe (the one
+label-using method, an upper-bound reference). Two ablations isolate the
+contributions: \emph{no-propagation} (same weights, propagation off) and
+\emph{static} (no temporal recurrence). All non-graph methods consume the
+\emph{same} features as the GNN, so any gap reflects modelling, not inputs.
+
+\textbf{Metrics.} AUPRC and AUROC on the hold-out; an operating point chosen at
+a target benign false-positive rate on the training region; false alerts per
+user-day; time-to-detect per campaign; expected calibration error (ECE);
+precision@$k$ with lift over prevalence; and signature recall (whether an
+event's top residual feature matches its attack type's known signature).
+
+\textbf{Claims.} We pre-register five claims with fixed decision rules:
+\textbf{C1} graph beats user-level; \textbf{C2} propagation helps the multi-hop
+case it targets; \textbf{C3} temporal beats static; \textbf{C4} explanations
+localize attacks; \textbf{C5} the policy is operable.
+
+\section{Results and Discussion}
+\label{sec:results}
+Table~\ref{tab:comparison} reports the main comparison on \texttt{scale\_small},
+Table~\ref{tab:pertype} the per-attack-type breakdown, and
+Table~\ref{tab:claims} the claim verdicts across both scales.
+
+\begin{table}[t]
+\caption{Detection on the \texttt{scale\_small} temporal hold-out. Ranking
+metrics use the uncalibrated score; $^{\dagger}$ uses labels (upper bound).}
+\label{tab:comparison}
+\centering
+\footnotesize
+\begin{tabular}{llcc}
+\toprule
+Method & Family & AUPRC & AUROC \\
+\midrule
+\textbf{ZT-GraphRisk (full)} & graph & \textbf{0.495} & \textbf{0.927} \\
+\quad no propagation & graph & 0.455 & 0.911 \\
+\quad static (no temporal) & graph & 0.423 & 0.873 \\
+Isolation Forest~\cite{iforest} & classic & 0.359 & 0.858 \\
+Expert rules & rule & 0.274 & 0.818 \\
+Per-user autoencoder & user & 0.083 & 0.720 \\
+\midrule
+Supervised probe$^{\dagger}$ & supervised & 0.660 & 0.938 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[t]
+\caption{Per-attack-type AUPRC (one-vs-benign) on \texttt{scale\_small}.}
+\label{tab:pertype}
+\centering
+\footnotesize
+\begin{tabular}{lcccc}
+\toprule
+Method & ATO & Token & Insider & Lateral \\
+\midrule
+ZT-GraphRisk (full) & 0.541 & 0.893 & 0.186 & \textbf{0.114} \\
+\quad no propagation & 0.477 & 0.611 & \textbf{0.194} & 0.061 \\
+\quad static & 0.538 & \textbf{0.950} & 0.094 & 0.176 \\
+Isolation Forest & 0.585 & 0.339 & 0.079 & 0.073 \\
+Per-user autoencoder & 0.033 & 0.014 & 0.042 & 0.008 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{C1: Graph beats user-level (supported, robust)}
+The graph model attains 0.495 AUPRC / 0.927 AUROC, far above the per-user
+autoencoder (0.083 / 0.720) and the other non-graph baselines (rules 0.274,
+Isolation Forest 0.359). Since every method sees identical features, the
+six-fold AUPRC gap over the user-level model isolates the value of relational
+structure. The advantage is the most robust of all our findings: it holds at the
+larger, sparser scale too (0.187 vs.\ 0.132 for the best baseline,
+Table~\ref{tab:claims}). Notably, the unsupervised graph model approaches the
+label-using supervised probe on AUROC (0.927 vs.\ 0.938).
+
+\subsection{C2: Propagation helps the multi-hop case (supported small, partial at scale)}
+Fig.~\ref{fig:pertype} and Table~\ref{tab:pertype} tell an honest, nuanced
+story. On \texttt{scale\_small}, propagation improves the cases it is designed
+for: lateral movement (+0.054 AUPRC, its target), token theft (+0.282) and ATO
+(+0.064). It is essentially neutral on insider abuse ($-0.008$), which is a
+\emph{single-actor} pattern with no malicious path to propagate along---exactly
+where we would expect graph diffusion to add nothing. We report this negative
+slice rather than hide it behind the aggregate. At \texttt{scale\_large},
+propagation still raises aggregate AUPRC (0.187 vs.\ 0.153) and helps ATO and
+token theft, but its per-type benefit on lateral movement disappears under
+extreme sparsity, so the verdict drops to \emph{partial}.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/per_type_auprc.pdf}
+\caption{Per-attack-type AUPRC on \texttt{scale\_small}. Propagation
+(\emph{prop}) helps the lateral and token-theft cases over \emph{no\_prop};
+insider abuse, a single-actor pattern, does not benefit.}
+\label{fig:pertype}
+\end{figure}
+
+\subsection{C3: Temporal beats static (supported small, not at scale)}
+With a properly trained recurrence, temporal beats static on
+\texttt{scale\_small} (0.495/0.927 vs.\ 0.423/0.873). We stress a methodological
+point: truncated back-propagation of length one---a tempting memory shortcut---
+never trains the gated recurrence and made an earlier version of this comparison
+look like a tie; widening the window to a few snapshots (still well within
+4\,GB) is what makes the test fair. At \texttt{scale\_large} the gain
+\emph{washes out} (temporal 0.187/0.765 vs.\ static 0.182/0.770, AUROC slightly
+favouring static), so the claim is \emph{not supported} there. We read this as a
+genuine regime dependence: with very rare attacks and long histories, the static
+graph already captures most of the signal.
+
+\subsection{C4: Explanations localize attacks (supported, both scales)}
+Ranking events by risk, precision@$k$ on \texttt{scale\_small} is 0.500 at
+$k$ equal to the number of positives---a 10.5x lift over the 4.8\% hold-out
+prevalence---and the top reconstruction-residual feature matches the attack
+type's known signature in 85\% of attacks. At \texttt{scale\_large} the lift is
+larger (18.7x) and signature recall is 94\%. Explanations thus point at both the
+right events and the right behavioural cause, and the graph-neighbour attribution
+surfaces the connected identities driving propagated risk.
+
+\subsection{C5: The policy is operable (supported small, partial at scale)}
+Fig.~\ref{fig:policy} traces the recall vs.\ false-alert frontier. On
+\texttt{scale\_small} the policy catches 63\% of attacks at only 0.29 false
+alerts per user-day, and every one of the seven hold-out campaigns is detected
+(median time-to-detect 0\,h, i.e.\ at the first malicious event). The calibrated
+score is well calibrated (ECE 0.038; Fig.~\ref{fig:reliability}). At the much
+lower \texttt{scale\_large} prevalence (1.4\% in the hold-out) the feasible
+operating point becomes conservative (recall 0.038 at near-zero false alerts,
+detection rate 0.35), so we record C5 as \emph{partial}; calibration remains
+excellent (ECE 0.013).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\columnwidth]{figures/policy_frontier.pdf}
+\caption{Zero-trust operating frontier on \texttt{scale\_small}: recall and
+precision vs.\ the false-alert budget per user-day.}
+\label{fig:policy}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.78\columnwidth]{figures/reliability.pdf}
+\caption{Calibration reliability on \texttt{scale\_small} (ECE 0.038): predicted
+risk vs.\ empirical attack rate.}
+\label{fig:reliability}
+\end{figure}
+
+\begin{table}[t]
+\caption{Pre-registered claim verdicts across scales.}
+\label{tab:claims}
+\centering
+\footnotesize
+\begin{tabular}{clcc}
+\toprule
+ & Claim & \texttt{small} & \texttt{large} \\
+\midrule
+C1 & Graph beats user-level & supported & supported \\
+C2 & Propagation helps lateral & supported & partial \\
+C3 & Temporal beats static & supported & not supp. \\
+C4 & Explanations localize & supported & supported \\
+C5 & Policy is operable & supported & partial \\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Discussion}
+Two findings are robust to scale: relational structure beats per-account
+modelling (C1), and the explanations localize attacks faithfully (C4). Two are
+regime dependent: propagation and temporal recurrence clearly help in the denser
+setting but weaken as attacks become vanishingly rare (C2, C3). This is the kind
+of result that an honest evaluation surfaces and a metric-chasing one would bury.
+Practically, it suggests ZT-GraphRisk's relational and explanatory machinery is
+the dependable core, while propagation and recurrence are most valuable when the
+attack signal is not swamped by benign volume.
+
+\section{Limitations}
+Results are on \emph{synthetic} data; absolute numbers do not transfer to a real
+tenant, and the synthetic generator necessarily encodes our own assumptions
+about attack behaviour. The contribution is the method and the honest,
+reproducible comparison, not a claim about field accuracy. Propagation does not
+help single-actor insider abuse, and the temporal advantage is regime dependent,
+as reported. The signature-recall metric uses generator-defined signatures and
+so measures faithfulness to known semantics rather than discovery of unknown
+ones. Finally, the two scales are modest by design, prioritizing correctness and
+4\,GB reproducibility over raw size.
+
+\section{Conclusion and Future Work}
+ZT-GraphRisk is an end-to-end, explainable, and reproducible system for
+zero-trust identity risk scoring that learns normal behaviour over a dynamic
+identity graph, propagates risk along identity-to-resource relationships, and
+drives a calibrated enforcement policy. Under a strict temporal hold-out and
+pre-registered claims, the graph and explanation advantages are robust, while
+propagation and temporal recurrence help in the regimes they target---reported
+honestly, negative slices included. Future work includes validation on real
+federated-identity telemetry under privacy constraints, attention-based and
+continuous-time temporal models, propagation that learns edge-type weights, and
+adaptive, cost-aware policy thresholds.
+
+\section*{Reproducibility}
+The full pipeline, configurations, seeds, tests, and the tables and figures in
+this paper are produced by a single command and reproduce bit-identically;
+ground-truth labels are emitted for evaluation only and never used as features.
+
+\begin{thebibliography}{00}
+\bibitem{nist207} S. Rose, O. Borchert, S. Mitchell, and S. Connelly, ``Zero trust architecture,'' NIST Special Publication 800-207, Aug. 2020.
+\bibitem{chandola} V. Chandola, A. Banerjee, and V. Kumar, ``Anomaly detection: A survey,'' ACM Computing Surveys, vol. 41, no. 3, pp. 1--58, 2009.
+\bibitem{tuor} A. Tuor, S. Kaplan, B. Hutchinson, N. Nichols, and S. Robinson, ``Deep learning for unsupervised insider threat detection in structured cybersecurity data streams,'' in Proc. AAAI Workshop on Artificial Intelligence for Cyber Security, 2017.
+\bibitem{iforest} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation forest,'' in Proc. IEEE Int. Conf. Data Mining (ICDM), 2008, pp. 413--422.
+\bibitem{akoglu} L. Akoglu, H. Tong, and D. Koutra, ``Graph based anomaly detection and description: A survey,'' Data Mining and Knowledge Discovery, vol. 29, no. 3, pp. 626--688, 2015.
+\bibitem{gcn} T. N. Kipf and M. Welling, ``Semi-supervised classification with graph convolutional networks,'' in Proc. Int. Conf. Learning Representations (ICLR), 2017.
+\bibitem{graphsage} W. L. Hamilton, R. Ying, and J. Leskovec, ``Inductive representation learning on large graphs,'' in Advances in Neural Information Processing Systems (NeurIPS), 2017.
+\bibitem{gat} P. Veli\v{c}kovi\'{c}, G. Cucurull, A. Casanova, A. Romero, P. Li\`{o}, and Y. Bengio, ``Graph attention networks,'' in Proc. Int. Conf. Learning Representations (ICLR), 2018.
+\bibitem{evolvegcn} A. Pareja et al., ``EvolveGCN: Evolving graph convolutional networks for dynamic graphs,'' in Proc. AAAI Conf. Artificial Intelligence, 2020, pp. 5363--5370.
+\bibitem{dysat} A. Sankar, Y. Wu, L. Gou, W. Zhang, and X. Yang, ``DySAT: Deep neural representation learning on dynamic graphs via self-attention networks,'' in Proc. ACM Int. Conf. Web Search and Data Mining (WSDM), 2020, pp. 519--527.
+\bibitem{tgn} E. Rossi, B. Chamberlain, F. Frasca, D. Eynard, F. Monti, and M. Bronstein, ``Temporal graph networks for deep learning on dynamic graphs,'' in ICML Workshop on Graph Representation Learning, 2020.
+\bibitem{kazemi} S. M. Kazemi et al., ``Representation learning for dynamic graphs: A survey,'' Journal of Machine Learning Research, vol. 21, no. 70, pp. 1--73, 2020.
+\bibitem{gru} K. Cho et al., ``Learning phrase representations using RNN encoder-decoder for statistical machine translation,'' in Proc. Conf. Empirical Methods in Natural Language Processing (EMNLP), 2014, pp. 1724--1734.
+\bibitem{hopper} G. Ho et al., ``Hopper: Modeling and detecting lateral movement,'' in Proc. USENIX Security Symposium, 2021, pp. 3093--3110.
+\bibitem{guo} C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, ``On calibration of modern neural networks,'' in Proc. Int. Conf. Machine Learning (ICML), 2017, pp. 1321--1330.
+\bibitem{niculescu} A. Niculescu-Mizil and R. Caruana, ``Predicting good probabilities with supervised learning,'' in Proc. Int. Conf. Machine Learning (ICML), 2005, pp. 625--632.
+\bibitem{gnnexplainer} R. Ying, D. Bourgeois, J. You, M. Zitnik, and J. Leskovec, ``GNNExplainer: Generating explanations for graph neural networks,'' in Advances in Neural Information Processing Systems (NeurIPS), 2019.
+\bibitem{pagerank} L. Page, S. Brin, R. Motwani, and T. Winograd, ``The PageRank citation ranking: Bringing order to the web,'' Stanford InfoLab, Technical Report, 1999.
+\bibitem{adam} D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in Proc. Int. Conf. Learning Representations (ICLR), 2015.
+\bibitem{pytorch} A. Paszke et al., ``PyTorch: An imperative style, high-performance deep learning library,'' in Advances in Neural Information Processing Systems (NeurIPS), 2019.
+\end{thebibliography}
+
+\end{document}

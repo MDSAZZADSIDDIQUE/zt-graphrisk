@@ -1,0 +1,15 @@
+# LaTeX build artifacts (the paper PDF itself is kept as the deliverable)
+*.aux
+*.log
+*.out
+*.bbl
+*.blg
+*.toc
+*.fls
+*.fdb_latexmk
+*.synctex.gz
+*.synctex(busy)
+
+# Bulky IEEE reference manuals (available from CTAN; not needed to build the paper)
+IEEEtran_bst_HOWTO.pdf
+**/IEEEtran_HOWTO.pdf
