@@ -2,7 +2,7 @@
 
 - Config: `configs\scale_small.yaml`  (hash `3c0dfb09b9bc`)
 - Seed: `42`  |  Device: `cuda:0`  |  torch `2.6.0+cu124` (cuda 12.4)
-- Run dir: `runs\20260623-193603-3c0dfb09b9bc`
+- Run dir: `runs\20260623-195048-3c0dfb09b9bc`
 
 ## Dataset (synthetic)
 

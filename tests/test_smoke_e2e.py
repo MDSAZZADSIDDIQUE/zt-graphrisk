@@ -17,7 +17,7 @@ from zt_graphrisk.eval.report import run_evaluation
 from zt_graphrisk.graph.builder import build_temporal_graph
 from zt_graphrisk.graph.features import EDGE_FEATURE_NAMES, compute_event_features
 from zt_graphrisk.models.baselines import run_classic_baselines
-from zt_graphrisk.run import train_graph_variants
+from zt_graphrisk.run import score_all, train_models
 
 CPU = torch.device("cpu")
 _VALID_STATUS = {"supported", "partial", "not supported"}
@@ -29,7 +29,8 @@ def test_full_pipeline_produces_artifacts(tiny_cfg, tmp_path):
     feats = compute_event_features(df, pop)
     tg = build_temporal_graph(df, pop, tiny_cfg, feats)
 
-    scored, trainer = train_graph_variants(tg, tiny_cfg, CPU)
+    full, static = train_models(tg, tiny_cfg, CPU)
+    scored = score_all(full, static)
     assert set(scored) == {"graph_full", "graph_no_prop", "graph_static"}
 
     baselines = run_classic_baselines(

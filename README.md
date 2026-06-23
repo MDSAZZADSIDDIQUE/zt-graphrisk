@@ -1,0 +1,191 @@
+# ZT-GraphRisk
+
+**Dynamic Identity-Graph Learning for Explainable Zero-Trust Risk Scoring.**
+
+ZT-GraphRisk is the experimental engine behind an IEEE-conference paper. It runs
+a complete, reproducible pipeline on **synthetic** enterprise identity logs:
+
+1. **Generate** labelled user→device→app→resource access events, with injected
+   account-takeover, token/session-theft, insider-abuse and lateral-movement
+   attacks.
+2. **Build** a *dynamic temporal identity graph* (one snapshot per time window).
+3. **Learn** normal behaviour with a temporal GNN graph-autoencoder and turn
+   reconstruction error into a calibrated risk score.
+4. **Propagate** risk along identity→resource relationships (the core novelty).
+5. **Explain** why an event/edge is risky and **localize** the attack.
+6. **Simulate** zero-trust enforcement and **evaluate** against baselines, with
+   paper-ready tables (CSV + LaTeX) and figures (PDF).
+
+## Research claims (tested honestly)
+
+| Claim | Statement | Verdict on `scale_small` |
+|:--|:--|:--|
+| **C1** | Graph model beats user-level detectors | **supported** — graph AUPRC 0.495 vs isolation-forest 0.359, per-user-AE 0.083 |
+| **C2** | Risk propagation helps multi-hop / lateral attacks | **supported** — propagation gains: lateral +0.054, token-theft +0.282, ato +0.064; insider −0.008 (reported, not hidden) |
+| **C3** | Temporal recurrence beats a static graph | **supported** — temporal 0.495/0.927 vs static 0.423/0.873 (AUPRC/AUROC) |
+| **C4** | Explanations localize attacks | **supported** — precision@k 0.50 (10.5× lift), top feature matches the known signature in 85% of attacks |
+| **C5** | The score yields an operable policy | **supported** — recall 0.63 at 0.29 false alerts / user-day |
+
+These numbers are produced by `python -m zt_graphrisk.run` and written to
+[`results/REPORT.md`](results/REPORT.md). **Nothing is hard-coded or hand-tuned.**
+The decision rule for each claim is fixed, in the open, in
+[`zt_graphrisk/eval/claims.py`](zt_graphrisk/eval/claims.py) — a claim can come
+back `partial` or `not supported`, and C2 is reported as net-negative on the
+single-actor insider case where propagation has nothing to propagate along.
+
+## Honesty & scope
+
+- **Synthetic data, clearly labelled.** All events are generated; the data is not
+  real user activity. The generator models Azure AD / Okta-style sign-in logs.
+- **Labels are evaluation-only.** `is_malicious`, `attack_type`, `attack_id`,
+  `attack_onset_ts` are emitted for scoring **only** and are never consumed as
+  model features at inference. The one exception is the explicitly-flagged
+  `supervised` upper-bound probe (`uses_labels=True`). Leakage-safety is enforced
+  by unit tests (flip every label → the unsupervised scores are bit-identical).
+- **Leakage-safe, causal features.** Novelty/recency features use only an
+  entity's prior history; scales are fixed constants, not dataset-global stats.
+- **Strict temporal hold-out.** The last 40% of snapshots in time are held out;
+  calibration and operating thresholds are fit only on the earlier region.
+
+## Hardware target & reproducibility
+
+Developed for a **GTX 1650 (4 GB, CUDA cc 7.5)** + Ryzen 5 3550H + 16 GB RAM,
+on native **Windows 11** and **WSL2**. The model processes one snapshot at a time
+with truncated BPTT, peaking at well under 0.1 GB VRAM on `scale_small`; a CUDA
+OOM guard auto-shrinks `hidden_dim` and retries. With no GPU it falls back to CPU.
+
+Every run is seeded (Python/NumPy/PyTorch + deterministic kernels) and records
+its config hash, resolved config, environment fingerprint (`env.json`), model
+bundles and log in a self-contained `runs/<timestamp>-<hash>/` directory. Two
+independent runs produce **bit-identical** `comparison.csv` and `claims.csv`.
+
+The temporal GNN (GraphSAGE/GAT message passing + `GRUCell`) is **hand-rolled in
+pure PyTorch** — no `torch_geometric` dependency — so the build needs only the
+verified `torch 2.6.0+cu124` stack.
+
+## Install
+
+Python **3.11+**. A working `torch` is the only delicate dependency.
+
+```bash
+python -m venv .venv && . .venv/bin/activate    # Windows: .venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+# GPU build that this repo was verified against:
+#   pip install torch==2.6.0 --index-url https://download.pytorch.org/whl/cu124
+pip install -e .                                # optional: installs the `zt-graphrisk` console script
+```
+
+## Quickstart
+
+The canonical, OS-agnostic entry point is the Python module:
+
+```bash
+python -m zt_graphrisk.run --config configs/scale_small.yaml
+```
+
+**Native Windows 11** (no `make` required):
+
+```powershell
+.\scripts\run.ps1                                  # scale_small, full pipeline
+.\scripts\run.ps1 -Config configs\scale_large.yaml
+.\scripts\run.ps1 -Stage data                      # just synthesize the dataset
+```
+
+**Linux / WSL2:**
+
+```bash
+make all            # full pipeline (CONFIG=configs/scale_small.yaml by default)
+make data           # synthesize the dataset only
+make train          # train + save model bundles
+make eval           # evaluate the most recent trained run
+make test           # run the unit-test suite
+make clean          # remove generated data / runs / results
+```
+
+Outputs land in `results/` (`REPORT.md`, `tables/*.csv` + `*.tex`,
+`figures/*.pdf`) and a fresh `runs/<...>/` directory.
+
+### Stages
+
+`--stage {all,data,train,eval}` (default `all`). All stages are deterministic, so
+`train` then `eval` across two processes reproduces a single `all` run exactly.
+`eval` reloads saved model bundles and re-scores without retraining.
+
+```bash
+python -m zt_graphrisk.run --config configs/scale_small.yaml --stage train --run-dir runs/exp1
+python -m zt_graphrisk.run --config configs/scale_small.yaml --stage eval  --run-dir runs/exp1
+```
+
+## Configuration
+
+YAML configs with single-inheritance via `base:` and deep-merge
+([`zt_graphrisk/config.py`](zt_graphrisk/config.py)):
+
+- [`configs/default.yaml`](configs/default.yaml) — every knob, documented.
+- [`configs/scale_small.yaml`](configs/scale_small.yaml) — fast canonical run (60
+  users, 7 days). **Use this first.**
+- [`configs/scale_large.yaml`](configs/scale_large.yaml) — larger stress run.
+
+## Repository layout
+
+```
+zt_graphrisk/
+  config.py  device.py  logging_utils.py   # reproducible config / GPU / logging
+  data/      schema, profiles, generator, attacks, exporters
+  graph/     leakage-safe features + temporal-graph builder
+  models/    temporal_gnn, heads (autoencoder + risk), propagation, baselines
+  train/     trainer (TBPTT, calibration), losses
+  eval/      metrics, policy, explain, figures, tables, claims, report
+  run.py     CLI entry point (data -> graph -> train -> eval)
+configs/   scripts/   tests/   results/   runs/
+```
+
+## Evaluation protocol
+
+- **Ranking metrics** (AUPRC, AUROC, per-attack-type) use the *uncalibrated*
+  fused score — isotonic calibration is monotone but introduces ties that can
+  only depress ranking numbers, so it is reserved for thresholds/ECE.
+- **Operating points** pick a threshold on the *training* region at a target
+  benign FPR, then apply it to the hold-out, so alert volume, recall and
+  time-to-detect are comparable across methods and never tuned on eval.
+- **Calibration** (isotonic/Platt) is fit on disclosed training-region labels; it
+  changes the score→probability map and thresholds, not the ranking.
+
+## Models & baselines
+
+- **ZT-GraphRisk** — temporal graph-autoencoder normalcy + behavioural-deviation
+  prior + identity-graph risk propagation, calibrated to [0,1].
+- **Ablations** — `no_propagation` (C2) and `static` (C3) share the full model's
+  data/graph/seed and differ only in the switch under test.
+- **Baselines** — expert rules, IsolationForest, a per-user linear autoencoder
+  (C1 user-level contrast), and a labelled-fraction `supervised` upper-bound
+  probe. All baselines consume the **same** features as the GNN, so any gap is
+  about modelling, not inputs.
+
+## Explanations
+
+For each flagged event ZT-GraphRisk reports (a) the context features the
+autoencoder failed to reconstruct, and (b) the highest propagated-risk connected
+identities — *why this is risky in the graph*. Worked examples are written to
+`results/explanations.json` and summarised in `REPORT.md`.
+
+## Testing
+
+```bash
+python -m pytest          # 43 tests: schema, generator, graph/leakage/causality,
+                          # model determinism + label-safety, baselines, eval
+                          # metric math, and an end-to-end pipeline smoke test
+```
+
+## Limitations
+
+- Results are on **synthetic** data; absolute numbers do not transfer to a real
+  tenant. The contribution is the method and the honest, reproducible comparison.
+- Propagation helps multi-hop/lateral attacks but **not** single-actor insider
+  abuse, where there is no malicious path to propagate along — reported as-is.
+- `scale_small`/`scale_large` are modest by design; the priority is correctness
+  and reproducibility on 4 GB hardware over raw scale.
+
+## License
+
+MIT — see [`LICENSE`](LICENSE).
