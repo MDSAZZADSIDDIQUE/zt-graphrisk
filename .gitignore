@@ -21,11 +21,19 @@ data/**/*.cypher
 runs/
 *.pt
 
+# Raw LANL dataset: large (~12 GB) and not ours to redistribute.
+# Fetch from csr.lanl.gov/data/cyber1/ and drop the .gz files in data/.
+data/*.gz
+data/**/*.gz
+
 # Generated figures (matplotlib embeds a timestamp -> non-reproducible bytes) and
 # the verbose per-event explanations. The reproducible text artifacts under
 # results/ (REPORT.md, tables/*.csv, tables/*.tex) ARE committed as a reference.
 results/figures/
 results/explanations.json
+# LANL run outputs: reproducible from configs/lanl.yaml (+ --seed sweep); not committed.
+results_lanl/
+results_lanl_seed*/
 
 # Keep directory placeholders
 !data/.gitkeep

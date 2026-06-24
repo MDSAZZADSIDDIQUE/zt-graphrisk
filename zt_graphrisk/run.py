@@ -24,6 +24,7 @@ from pathlib import Path
 
 from zt_graphrisk.config import load_config, save_config, set_seed
 from zt_graphrisk.data.generator import generate_dataset
+from zt_graphrisk.data.lanl import load_lanl_dataset
 from zt_graphrisk.device import log_environment, select_device, set_threads
 from zt_graphrisk.eval.report import run_evaluation
 from zt_graphrisk.graph.builder import build_temporal_graph
@@ -45,6 +46,7 @@ def parse_args(argv=None) -> argparse.Namespace:
     p.add_argument("--stage", default="all", choices=("all", "data", "train", "eval"),
                    help="pipeline stage to run (default: all).")
     p.add_argument("--device", default=None, help="override config device: auto|cuda|cpu")
+    p.add_argument("--seed", type=int, default=None, help="override config seed (e.g. seed-robustness sweeps).")
     p.add_argument("--out", default=None, help="override output_dir for tables/figures/REPORT.")
     p.add_argument("--run-dir", default=None,
                    help="run directory to write to (train/all) or read from (eval). "
@@ -71,9 +73,22 @@ def _latest_run_dir(cfg) -> Path:
     return max(candidates, key=lambda p: p.stat().st_mtime)
 
 
+def _load_dataset(cfg, write: bool = True):
+    """Dispatch on the configured data source. Returns ``(df, population)``.
+
+    ``synthetic`` (default) runs the generator; ``lanl`` streams a subset of the
+    real LANL auth log. Both yield the same canonical schema, so everything
+    downstream is identical."""
+    source = cfg.get("data", {}).get("source", "synthetic")
+    if source == "lanl":
+        return load_lanl_dataset(cfg, write=write)
+    df, pop, _ = generate_dataset(cfg, write=write)
+    return df, pop
+
+
 def build_inputs(cfg):
-    """Synthesize the dataset and build the temporal graph (deterministic)."""
-    df, pop, _ = generate_dataset(cfg, write=True)
+    """Load the dataset and build the temporal graph (deterministic)."""
+    df, pop = _load_dataset(cfg, write=True)
     feats = compute_event_features(df, pop)
     tg = build_temporal_graph(df, pop, cfg, feats)
     return df, pop, feats, tg
@@ -116,6 +131,8 @@ def main(argv=None) -> int:
     cfg = load_config(args.config)
     if args.device:
         cfg["device"] = args.device
+    if args.seed is not None:
+        cfg["seed"] = args.seed
     if args.out:
         cfg["output_dir"] = args.out
 
@@ -140,7 +157,7 @@ def main(argv=None) -> int:
 
     # --- data only ----------------------------------------------------------
     if args.stage == "data":
-        df, _, _ = generate_dataset(cfg, write=True)
+        df, _ = _load_dataset(cfg, write=True)
         logger.info("Wrote %d events to %s in %.1fs.", len(df), cfg["data_path"], time.time() - t0)
         return 0
 

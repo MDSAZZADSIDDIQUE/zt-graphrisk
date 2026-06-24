@@ -1,0 +1,9 @@
+# Cache-reusing LANL variant for seed-robustness sweeps / quick iteration.
+# Identical to lanl.yaml but reuses the already-built data/lanl/events_subset.csv
+# (the subset is seed-independent), so each run skips the ~10 min auth stream.
+# Delete data/lanl/events_subset.csv (or use configs/lanl.yaml) after changing
+# any data.* window/filter knob, or the stale cache will be reused.
+base: lanl.yaml
+
+data:
+  rebuild: false

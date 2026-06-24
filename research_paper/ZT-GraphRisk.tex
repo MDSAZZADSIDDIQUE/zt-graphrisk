@@ -2,7 +2,8 @@
 \IEEEoverridecommandlockouts
 % ZT-GraphRisk -- conference paper.
 % Compile with pdflatex (3x for cross-references). IEEEtran.cls is in this folder.
-% TODO(author): replace the author block below with the final author/affiliation list.
+% NOTE: author block is ANONYMIZED for double-blind review (iCONEECT 2026).
+% TODO(camera-ready): restore the real author name, affiliation, and email after acceptance.
 
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
@@ -22,38 +23,39 @@
 
 \title{ZT-GraphRisk: Dynamic Identity Graph Learning for Explainable Zero-Trust Risk Scoring}
 
-\author{\IEEEauthorblockN{Md Sazzad Siddique}
-\IEEEauthorblockA{\textit{Department of Computer Science and Engineering} \\
-\textit{Affiliation (please update)}\\
-Dhaka, Bangladesh \\
-ai.iplit@inceptapharma.com}
+\author{\IEEEauthorblockN{Anonymous Author(s)}
+\IEEEauthorblockA{Paper submitted for double-blind review\\
+iCONEECT 2026}
 }
 
 \maketitle
 
 \begin{abstract}
 Zero-trust security makes identity the primary control plane, yet most user and
-entity behaviour analytics still score each account in isolation, miss the
-multi-hop relationships that lateral movement exploits, and emit uncalibrated,
-opaque alerts. We present ZT-GraphRisk, an end-to-end and fully reproducible
-pipeline that models an enterprise as a dynamic identity graph and learns
-normal behaviour without attack labels. A temporal graph neural network with a
-graph-autoencoder objective turns reconstruction error into a per-event anomaly
-signal; this avoids a popularity bias we observed in link-prediction normalcy
-that scored dense attack bursts as more normal. A personalized-PageRank-style
-mechanism then propagates risk along identity-to-resource edges, and the
-calibrated score drives a simulated zero-trust enforcement policy with built-in
-feature- and neighbour-level explanations. We evaluate five pre-registered
-claims on labelled synthetic logs under a strict temporal hold-out, reporting
-results honestly, including where claims fail. On the canonical setting the
-graph model reaches 0.927 area under the receiver operating characteristic
-curve and clearly beats user-level baselines, propagation helps the multi-hop
-lateral and token-theft cases it targets, temporal recurrence beats a static
-graph, explanations localize attacks with a 10.5x precision lift, and the
-policy catches 63\% of attacks at 0.29 false alerts per user-day. On a sparser,
-larger setting the graph and explanation advantages persist while the temporal
-gain washes out, a regime dependence we state rather than hide. All metrics come
-from real runs that reproduce bit-identically on a 4\,GB consumer GPU.
+entity behaviour analytics still score each account in isolation: they miss the
+multi-hop relationships that lateral movement exploits and emit uncalibrated,
+opaque alerts. We present ZT-GraphRisk, an end-to-end pipeline that models an
+enterprise as a dynamic identity graph and learns normal behaviour with a
+temporal graph neural network using no attack labels. A design insight shapes
+the system: an intuitive link-prediction normalcy head suffers a severe
+\emph{popularity bias}---dense malicious bursts form mutually-predictable edges
+and are scored as \emph{more} normal (AUROC 0.37, worse than random)---so we
+instead score normalcy by graph-autoencoder reconstruction error, which lifts
+AUROC to 0.88 on the same data. A personalized-PageRank-style mechanism then
+propagates risk along identity-to-resource edges, and the calibrated score
+drives a simulated zero-trust policy with built-in feature- and neighbour-level
+explanations. On the canonical setting the \emph{unsupervised} graph model
+reaches 0.927 area under the receiver operating characteristic curve
+(AUROC)---approaching a label-using supervised upper bound (0.938)---with a
+six-fold gain in area under the precision--recall curve over user-level
+baselines; explanations localize attacks at a 10.5x precision lift and recover
+the known attack signature 85\% of the time; and the policy catches 63\% of
+attacks at 0.29 false alerts per user-day. To stay honest we pre-register five
+claims with fixed decision rules under a strict temporal hold-out and report
+every verdict---supported, partial, or not---across two scales, characterizing
+\emph{when} relational and temporal signal help rather than hiding the regime
+dependence. All metrics come from real runs that reproduce bit-identically on a
+4\,GB consumer GPU.
 \end{abstract}
 
 \begin{IEEEkeywords}
@@ -91,7 +93,13 @@ ZT-GraphRisk addresses these weaknesses jointly. We model the event stream as a
 \emph{dynamic identity graph}, one snapshot per time window, and learn normal
 behaviour with a temporal graph neural network (GNN) trained purely on the
 benign-dominated stream---no attack labels are used at training. Anomaly is the
-reconstruction error of a graph autoencoder over each event's context. We then
+reconstruction error of a graph autoencoder over each event's context. This
+choice is itself a finding, not a detail: our initial link-prediction normalcy
+head exhibited a \emph{popularity bias}---dense attack bursts form
+mutually-predictable edges and were scored as \emph{especially} normal, pushing
+detection below chance---which reconstruction error removes
+(Sec.~\ref{sec:results}). We treat this as a transferable caution for
+graph-based anomaly detection. We then
 \emph{propagate} risk along identity-to-resource edges so that a compromised
 account elevates the risk of the resources it touches, and explain each alert
 through the features the model failed to reconstruct and the highest-risk
@@ -100,7 +108,10 @@ connected identities. A calibrated score feeds a simulated zero-trust policy.
 Our central commitment is honest, reproducible evaluation. We register five
 claims in advance and test each with a fixed decision rule on labelled synthetic
 logs under a strict temporal hold-out, reporting verdicts of
-\emph{supported}, \emph{partial} or \emph{not supported}. Ground-truth labels
+\emph{supported}, \emph{partial} or \emph{not supported} at two scales---a denser
+canonical setting and a sparser, larger stress test---so the protocol
+\emph{characterizes} when relational and temporal signal survive growing class
+imbalance rather than chasing a single headline number. Ground-truth labels
 are emitted for scoring only and never consumed as features (enforced by tests);
 two independent runs reproduce bit-identically. Contributions:
 
@@ -133,7 +144,11 @@ include.
 \textbf{Graph anomaly detection.} Graphs expose relational anomalies invisible
 to per-entity models~\cite{akoglu}. Streaming graph methods detect abnormal
 subgraphs, but many target a single global graph rather than an evolving,
-typed identity graph with per-event scoring.
+typed identity graph with per-event scoring. Recent graph-neural detectors learn
+directly from flow graphs---E-GraphSAGE~\cite{egraphsage} with edge features and
+the self-supervised Anomal-E~\cite{anomale}; see the survey of~\cite{bilot}---but
+operate on network-flow graphs rather than a typed, multi-entity identity graph,
+and seldom calibrate or explain their scores.
 
 \textbf{Graph neural networks.} GCN~\cite{gcn}, GraphSAGE~\cite{graphsage} and
 graph attention~\cite{gat} are the standard encoders; we use a SAGE/attention
@@ -148,7 +163,8 @@ path problem~\cite{hopper}. Our propagation step is complementary: rather than
 classify paths, it diffuses an unsupervised anomaly signal along the graph.
 
 \textbf{Zero trust, calibration and explainability.} NIST SP~800-207~\cite{nist207}
-frames the policy problem. Modern neural scores are miscalibrated~\cite{guo};
+frames the policy problem, and recent surveys chart the fast-growing zero-trust
+literature~\cite{syed}. Modern neural scores are miscalibrated~\cite{guo};
 isotonic and Platt scaling~\cite{niculescu} restore calibration without changing
 ranking, which we use and analyse. For attributions, GNNExplainer~\cite{gnnexplainer}
 learns post-hoc masks; we instead derive cheap, faithful explanations directly
@@ -444,8 +460,7 @@ Table~\ref{tab:claims}). Notably, the unsupervised graph model approaches the
 label-using supervised probe on AUROC (0.927 vs.\ 0.938).
 
 \subsection{C2: Propagation helps the multi-hop case (supported small, partial at scale)}
-Fig.~\ref{fig:pertype} and Table~\ref{tab:pertype} tell an honest, nuanced
-story. On \texttt{scale\_small}, propagation improves the cases it is designed
+On \texttt{scale\_small}, propagation improves the cases it is designed
 for: lateral movement (+0.054 AUPRC, its target), token theft (+0.282) and ATO
 (+0.064). It is essentially neutral on insider abuse ($-0.008$), which is a
 \emph{single-actor} pattern with no malicious path to propagate along---exactly
@@ -455,26 +470,17 @@ propagation still raises aggregate AUPRC (0.187 vs.\ 0.153) and helps ATO and
 token theft, but its per-type benefit on lateral movement disappears under
 extreme sparsity, so the verdict drops to \emph{partial}.
 
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.95\columnwidth]{figures/per_type_auprc.pdf}
-\caption{Per-attack-type AUPRC on \texttt{scale\_small}. Propagation
-(\emph{prop}) helps the lateral and token-theft cases over \emph{no\_prop};
-insider abuse, a single-actor pattern, does not benefit.}
-\label{fig:pertype}
-\end{figure}
-
 \subsection{C3: Temporal beats static (supported small, not at scale)}
 With a properly trained recurrence, temporal beats static on
-\texttt{scale\_small} (0.495/0.927 vs.\ 0.423/0.873). We stress a methodological
-point: truncated back-propagation of length one---a tempting memory shortcut---
-never trains the gated recurrence and made an earlier version of this comparison
-look like a tie; widening the window to a few snapshots (still well within
-4\,GB) is what makes the test fair. At \texttt{scale\_large} the gain
-\emph{washes out} (temporal 0.187/0.765 vs.\ static 0.182/0.770, AUROC slightly
-favouring static), so the claim is \emph{not supported} there. We read this as a
-genuine regime dependence: with very rare attacks and long histories, the static
-graph already captures most of the signal.
+\texttt{scale\_small} (0.495/0.927 vs.\ 0.423/0.873). One methodological caveat:
+truncated back-propagation of length one never trains the gated recurrence and
+made an earlier comparison look like a tie; a few-snapshot window (still within
+4\,GB) makes the test fair. The aggregate edge comes from the diffuse insider
+pattern (0.186 vs.\ 0.094 static), while on bursty token-theft and lateral
+campaigns static is competitive or better---recurrence helps where evidence
+accrues over time. At \texttt{scale\_large} the gain \emph{washes out}
+(0.187/0.765 vs.\ 0.182/0.770), \emph{not supported}; with very rare attacks the
+static graph already captures most of the signal.
 
 \subsection{C4: Explanations localize attacks (supported, both scales)}
 Ranking events by risk, precision@$k$ on \texttt{scale\_small} is 0.500 at
@@ -489,8 +495,13 @@ surfaces the connected identities driving propagated risk.
 Fig.~\ref{fig:policy} traces the recall vs.\ false-alert frontier. On
 \texttt{scale\_small} the policy catches 63\% of attacks at only 0.29 false
 alerts per user-day, and every one of the seven hold-out campaigns is detected
-(median time-to-detect 0\,h, i.e.\ at the first malicious event). The calibrated
-score is well calibrated (ECE 0.038; Fig.~\ref{fig:reliability}). At the much
+(median time-to-detect 0\,h, i.e.\ at the first malicious event). The two figures
+measure different things and are deliberately not conflated: 63\% is
+\emph{event-level} recall at the operating point, whereas 7/7 is
+\emph{campaign-level} detection---a campaign trips the moment any of its events
+crosses threshold, so full campaign coverage coexists with about a third of
+individual malicious events still falling below the line. The calibrated
+score is well calibrated (ECE 0.038). At the much
 lower \texttt{scale\_large} prevalence (1.4\% in the hold-out) the feasible
 operating point becomes conservative (recall 0.038 at near-zero false alerts,
 detection rate 0.35), so we record C5 as \emph{partial}; calibration remains
@@ -502,14 +513,6 @@ excellent (ECE 0.013).
 \caption{Zero-trust operating frontier on \texttt{scale\_small}: recall and
 precision vs.\ the false-alert budget per user-day.}
 \label{fig:policy}
-\end{figure}
-
-\begin{figure}[t]
-\centering
-\includegraphics[width=0.78\columnwidth]{figures/reliability.pdf}
-\caption{Calibration reliability on \texttt{scale\_small} (ECE 0.038): predicted
-risk vs.\ empirical attack rate.}
-\label{fig:reliability}
 \end{figure}
 
 \begin{table}[t]
@@ -530,20 +533,63 @@ C5 & Policy is operable & supported & partial \\
 \end{tabular}
 \end{table}
 
+\subsection{Real-data validation: LANL lateral movement}
+\label{sec:lanl}
+To test external validity we ran the \emph{same} pipeline on the LANL
+``Comprehensive Cyber-Security Events'' dataset~\cite{lanl}, whose authentication
+log carries real red-team lateral-movement ground truth. Authentications map to
+our schema as (source user, source host, destination host) $\rightarrow$ (user,
+device, resource); the destination-host edge is the lateral path propagation
+diffuses along. The logs are anonymized---no geo, bytes or device
+fingerprint---so half the feature block is inert and detection rests on graph
+structure, novelty and propagation: an adversarial test of C1/C2. We use a
+days-8--16 window (530k cross-host events, 599 red-team positives, 0.11\%
+prevalence) under the same temporal hold-out, over \emph{nine seeds}
+(Table~\ref{tab:lanl}). One result is robust: the graph beats the user-level
+autoencoder $17$--$24\times$ ($0.088\!\pm\!0.010$ vs.\ 0.004 AUPRC), AUROC
+$0.93\!\pm\!0.02$ in every seed---near a supervised upper bound (0.98
+AUROC)---with near-perfect calibration (ECE $\le$0.001). Propagation improves
+lateral AUPRC in all nine seeds ($+0.015\!\pm\!0.006$, clearing our margin in
+$7/9$). Smaller margins are seed-sensitive and reported as such: the gain over a
+strong expert-rules baseline (near-random in ranking, AUROC 0.59) clears the
+margin in $6/9$, and temporal recurrence does not help ($8/9$), as in the sparse
+synthetic regime. Absolute precision is low---a supervised probe itself reaches
+only ${\approx}0.24$ AUPRC at this prevalence---but the graph-over-per-account
+advantage carries from synthetic logs to real attacker behaviour.
+
+\begin{table}[t]
+\caption{Real-data validation on LANL (lateral movement, 0.11\% prevalence):
+mean over nine seeds. $^{\dagger}$uses labels.}
+\label{tab:lanl}
+\centering
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Method & AUPRC & AUROC \\
+\midrule
+ZT-GraphRisk (full) & 0.088 & 0.931 \\
+\quad no propagation & 0.073 & 0.917 \\
+\quad static (no temporal) & 0.094 & 0.951 \\
+Expert rules & 0.071 & 0.589 \\
+Per-user autoencoder & 0.004 & 0.787 \\
+\midrule
+Supervised probe$^{\dagger}$ & 0.244 & 0.984 \\
+\bottomrule
+\end{tabular}
+\end{table}
+
 \subsection{Discussion}
-Two findings are robust to scale: relational structure beats per-account
-modelling (C1), and the explanations localize attacks faithfully (C4). Two are
-regime dependent: propagation and temporal recurrence clearly help in the denser
-setting but weaken as attacks become vanishingly rare (C2, C3). This is the kind
-of result that an honest evaluation surfaces and a metric-chasing one would bury.
-Practically, it suggests ZT-GraphRisk's relational and explanatory machinery is
-the dependable core, while propagation and recurrence are most valuable when the
-attack signal is not swamped by benign volume.
+Two findings hold across synthetic scales \emph{and} real LANL data: relational
+structure beats per-account modelling (C1), and the calibrated, explainable core
+transfers. Propagation and temporal recurrence are regime dependent---clear in
+the denser synthetic setting, but positive-yet-seed-sensitive (propagation) or
+absent (temporal) under the extreme sparsity of real lateral-movement logs.
+Honest evaluation surfaces this; metric-chasing would bury it.
 
 \section{Limitations}
-Results are on \emph{synthetic} data; absolute numbers do not transfer to a real
-tenant, and the synthetic generator necessarily encodes our own assumptions
-about attack behaviour. The contribution is the method and the honest,
+Most results are on \emph{synthetic} data, with a single real-data check (LANL,
+one regime); absolute numbers do not transfer to an arbitrary tenant, and the
+synthetic generator encodes our own assumptions about attack behaviour. The contribution is the method and the honest,
 reproducible comparison, not a claim about field accuracy. Propagation does not
 help single-actor insider abuse, and the temporal advantage is regime dependent,
 as reported. The signature-recall metric uses generator-defined signatures and
@@ -567,6 +613,8 @@ adaptive, cost-aware policy thresholds.
 The full pipeline, configurations, seeds, tests, and the tables and figures in
 this paper are produced by a single command and reproduce bit-identically;
 ground-truth labels are emitted for evaluation only and never used as features.
+An anonymized artifact---code, configs, seeds, and the test suite---is available
+at \url{https://anonymous.4open.science/r/zt-graphrisk}.
 
 \begin{thebibliography}{00}
 \bibitem{nist207} S. Rose, O. Borchert, S. Mitchell, and S. Connelly, ``Zero trust architecture,'' NIST Special Publication 800-207, Aug. 2020.
@@ -574,6 +622,9 @@ ground-truth labels are emitted for evaluation only and never used as features.
 \bibitem{tuor} A. Tuor, S. Kaplan, B. Hutchinson, N. Nichols, and S. Robinson, ``Deep learning for unsupervised insider threat detection in structured cybersecurity data streams,'' in Proc. AAAI Workshop on Artificial Intelligence for Cyber Security, 2017.
 \bibitem{iforest} F. T. Liu, K. M. Ting, and Z.-H. Zhou, ``Isolation forest,'' in Proc. IEEE Int. Conf. Data Mining (ICDM), 2008, pp. 413--422.
 \bibitem{akoglu} L. Akoglu, H. Tong, and D. Koutra, ``Graph based anomaly detection and description: A survey,'' Data Mining and Knowledge Discovery, vol. 29, no. 3, pp. 626--688, 2015.
+\bibitem{egraphsage} W. W. Lo, S. Layeghy, M. Sarhan, M. Gallagher, and M. Portmann, ``E-GraphSAGE: A graph neural network based intrusion detection system for IoT,'' in Proc. IEEE/IFIP Network Operations and Management Symposium (NOMS), 2022.
+\bibitem{anomale} E. Caville, W. W. Lo, S. Layeghy, and M. Portmann, ``Anomal-E: A self-supervised network intrusion detection system based on graph neural networks,'' Knowledge-Based Systems, vol. 258, p. 110030, 2022.
+\bibitem{bilot} T. Bilot, N. El Madhoun, K. Al Agha, and A. Zouaoui, ``Graph neural networks for intrusion detection: A survey,'' IEEE Access, vol. 11, pp. 49114--49139, 2023.
 \bibitem{gcn} T. N. Kipf and M. Welling, ``Semi-supervised classification with graph convolutional networks,'' in Proc. Int. Conf. Learning Representations (ICLR), 2017.
 \bibitem{graphsage} W. L. Hamilton, R. Ying, and J. Leskovec, ``Inductive representation learning on large graphs,'' in Advances in Neural Information Processing Systems (NeurIPS), 2017.
 \bibitem{gat} P. Veli\v{c}kovi\'{c}, G. Cucurull, A. Casanova, A. Romero, P. Li\`{o}, and Y. Bengio, ``Graph attention networks,'' in Proc. Int. Conf. Learning Representations (ICLR), 2018.
@@ -583,12 +634,14 @@ ground-truth labels are emitted for evaluation only and never used as features.
 \bibitem{kazemi} S. M. Kazemi et al., ``Representation learning for dynamic graphs: A survey,'' Journal of Machine Learning Research, vol. 21, no. 70, pp. 1--73, 2020.
 \bibitem{gru} K. Cho et al., ``Learning phrase representations using RNN encoder-decoder for statistical machine translation,'' in Proc. Conf. Empirical Methods in Natural Language Processing (EMNLP), 2014, pp. 1724--1734.
 \bibitem{hopper} G. Ho et al., ``Hopper: Modeling and detecting lateral movement,'' in Proc. USENIX Security Symposium, 2021, pp. 3093--3110.
+\bibitem{syed} N. F. Syed, S. W. Shah, A. Shaghaghi, A. Anwar, Z. Baig, and R. Doss, ``Zero trust architecture (ZTA): A comprehensive survey,'' IEEE Access, vol. 10, pp. 57143--57179, 2022.
 \bibitem{guo} C. Guo, G. Pleiss, Y. Sun, and K. Q. Weinberger, ``On calibration of modern neural networks,'' in Proc. Int. Conf. Machine Learning (ICML), 2017, pp. 1321--1330.
 \bibitem{niculescu} A. Niculescu-Mizil and R. Caruana, ``Predicting good probabilities with supervised learning,'' in Proc. Int. Conf. Machine Learning (ICML), 2005, pp. 625--632.
 \bibitem{gnnexplainer} R. Ying, D. Bourgeois, J. You, M. Zitnik, and J. Leskovec, ``GNNExplainer: Generating explanations for graph neural networks,'' in Advances in Neural Information Processing Systems (NeurIPS), 2019.
 \bibitem{pagerank} L. Page, S. Brin, R. Motwani, and T. Winograd, ``The PageRank citation ranking: Bringing order to the web,'' Stanford InfoLab, Technical Report, 1999.
 \bibitem{adam} D. P. Kingma and J. Ba, ``Adam: A method for stochastic optimization,'' in Proc. Int. Conf. Learning Representations (ICLR), 2015.
 \bibitem{pytorch} A. Paszke et al., ``PyTorch: An imperative style, high-performance deep learning library,'' in Advances in Neural Information Processing Systems (NeurIPS), 2019.
+\bibitem{lanl} A. D. Kent, ``Comprehensive, multi-source cyber-security events data set,'' Los Alamos National Laboratory, 2015.
 \end{thebibliography}
 
 \end{document}

@@ -178,7 +178,8 @@ def _write_report_md(out_dir: Path, run_dir: Path, env: dict, cfg, s: dict) -> N
     add(f"- Seed: `{cfg['seed']}`  |  Device: `{env.get('device_used')}`  "
         f"|  torch `{env.get('torch')}` (cuda {env.get('torch_cuda_build')})")
     add(f"- Run dir: `{run_dir}`\n")
-    add("## Dataset (synthetic)\n")
+    _src = cfg.get("data", {}).get("source", "synthetic")
+    add(f"## Dataset ({'LANL auth (real)' if _src == 'lanl' else 'synthetic'})\n")
     add(f"{d['events']} events, {d['malicious']} malicious ({d['prevalence']:.2%}), "
         f"{d['users']} users. Temporal hold-out: {d['eval_events']} events, "
         f"{d['eval_positives']} positives over {d['eval_days']} days.\n")

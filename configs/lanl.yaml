@@ -1,0 +1,32 @@
+# Real-data validation on the LANL auth log (lateral movement).
+# Same pipeline as the synthetic configs; only the data SOURCE changes.
+# See LANL_SCOPE.md. Files expected under data/ (auth.txt.gz, redteam.txt.gz).
+base: default.yaml
+
+device: auto
+max_vram_gb: 3.6
+
+data_path: data/lanl/events_subset.csv
+
+data:
+  source: lanl                       # dispatch to zt_graphrisk.data.lanl (vs synthetic)
+  auth_path: data/auth.txt.gz
+  redteam_path: data/redteam.txt.gz
+  # Red-team window days 8-16 (~639 labelled lateral events), wide enough that
+  # the 40% temporal hold-out carries plenty of positives (less noisy AUPRC).
+  # Streaming reads to window_end regardless, so an earlier start is ~free.
+  window_start_sec: 691200           # 8 * 86400
+  window_end_sec: 1382400            # 16 * 86400
+  user_sample_per_mille: 8           # background-user hash sample (red-team users always kept)
+  logon_only: true                   # keep successful LogOn (drop LogOff noise)
+  cross_host_only: true              # keep src!=dst auths (lateral is cross-host; all red-team survive)
+  rebuild: true                      # re-stream from auth.txt.gz (set false to reuse cache)
+  start_ts: "2012-01-01T00:00:00"    # anchors LANL second 0 (midnight -> clean snapshot windows)
+  window_hours: 6
+
+model:
+  hidden_dim: 64
+  num_layers: 2
+
+train:
+  epochs: 18                         # raised from 15 (val loss still dropping)
