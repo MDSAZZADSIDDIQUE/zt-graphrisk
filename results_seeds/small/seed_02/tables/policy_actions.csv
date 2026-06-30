@@ -1,0 +1,6 @@
+action,n_total,n_malicious,n_benign
+allow,942,40,902
+step_up,0,0,0
+restrict,0,0,0
+block,2,2,0
+quarantine,0,0,0

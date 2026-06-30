@@ -1,0 +1,15 @@
+\begin{table}
+\caption{Per-attack-type AUPRC (one-vs-benign).}
+\label{tab:per_type_auprc}
+\begin{tabular}{lrrrr}
+\toprule
+method & ato & token\_theft & insider & lateral \\
+\midrule
+graph\_full & 0.706 & 1.000 & 0.094 & 0.418 \\
+graph\_no\_prop & 0.553 & 0.976 & 0.082 & 0.247 \\
+graph\_static & 0.632 & 1.000 & 0.065 & 0.346 \\
+isolation\_forest & 0.667 & 0.958 & 0.063 & 0.148 \\
+per\_user\_ae & 0.045 & 0.025 & 0.027 & 0.018 \\
+\bottomrule
+\end{tabular}
+\end{table}

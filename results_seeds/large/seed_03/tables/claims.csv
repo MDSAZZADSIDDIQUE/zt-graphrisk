@@ -1,0 +1,6 @@
+claim,title,status,detail
+C1,Graph beats user-level,supported,graph AUPRC=0.141 vs best baseline isolation_forest=0.114 (gain=+0.027).
+C2,Propagation helps lateral spread,partial,"propagation AUPRC gain by type: ato=+0.154, token_theft=+0.131, insider=-0.002, lateral=-0.002; target='lateral'."
+C3,Temporal beats static,not supported,"temporal vs static: AUPRC gain=-0.002, AUROC gain=+0.008 (temporal 0.141/0.736, static 0.144/0.728)."
+C4,Explanations localize attacks,supported,precision@k=0.191 (lift 12.58x over prevalence 0.015); top-feature matches known signature in 88% of attacks.
+C5,Policy is operable,partial,"at <= 1.0 false alerts/user-day: recall=0.062, precision=0.824, false alerts/user-day=0.001."

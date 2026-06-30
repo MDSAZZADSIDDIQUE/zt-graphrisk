@@ -19,6 +19,7 @@ data/**/*.csv
 data/**/*.ndjson
 data/**/*.cypher
 runs/
+runs_seeds/
 *.pt
 
 # Raw LANL dataset: large (~12 GB) and not ours to redistribute.
@@ -31,6 +32,10 @@ data/**/*.gz
 # results/ (REPORT.md, tables/*.csv, tables/*.tex) ARE committed as a reference.
 results/figures/
 results/explanations.json
+# Multi-seed sweep: same policy as results/ above (text artifacts committed; figures
+# + explanations regenerated). The model checkpoints/logs live under runs_seeds/ (ignored).
+results_seeds/**/figures/
+results_seeds/**/explanations.json
 # LANL run outputs: reproducible from configs/lanl.yaml (+ --seed sweep); not committed.
 results_lanl/
 results_lanl_seed*/

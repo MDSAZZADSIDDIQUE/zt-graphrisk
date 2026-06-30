@@ -1,0 +1,17 @@
+\begin{table}
+\caption{Detection on the temporal hold-out (ranking + operating point at 1% train FPR).}
+\label{tab:comparison}
+\begin{tabular}{llrrrrrr}
+\toprule
+method & family & uses\_labels & AUPRC & AUROC & recall@op & precision@op & false\_alerts\_per\_user\_day \\
+\midrule
+graph\_full & graph & False & 0.120 & 0.683 & 0.071 & 0.577 & 0.004 \\
+graph\_no\_prop & graph & False & 0.091 & 0.715 & 0.076 & 0.333 & 0.013 \\
+graph\_static & graph & False & 0.123 & 0.706 & 0.024 & 1.000 & 0.000 \\
+rules & rule & False & 0.069 & 0.576 & 0.029 & 0.750 & 0.001 \\
+isolation\_forest & classic & False & 0.085 & 0.730 & 0.086 & 0.450 & 0.009 \\
+per\_user\_ae & user & False & 0.027 & 0.712 & 0.000 & -- & 0.000 \\
+supervised & supervised & True & 0.127 & 0.801 & 0.105 & 0.216 & 0.032 \\
+\bottomrule
+\end{tabular}
+\end{table}
