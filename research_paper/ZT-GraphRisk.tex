@@ -2,8 +2,12 @@
 \IEEEoverridecommandlockouts
 % ZT-GraphRisk -- conference paper.
 % Compile with pdflatex (3x for cross-references). IEEEtran.cls is in this folder.
-% NOTE: author block is ANONYMIZED for double-blind review (iCONEECT 2026).
-% TODO(camera-ready): restore the real author name, affiliation, and email after acceptance.
+% NOTE: author block is ANONYMIZED for blinded review (IEEE RAAICON 2026).
+% TODO(camera-ready): restore the real author names, affiliations, and emails after acceptance.
+% Author list/order and the last author's affiliation: per the co-author's 2026-07-08 review
+% email (ghanem_sir_review/, untracked) and the CMT submission records. Names are deliberately
+% NOT written in this file: the repo is publicly mirrored for anonymous review.
+% This revision incorporates the co-author's 2026-07-08 review edits (sent in blue, merged as black).
 
 \usepackage{cite}
 \usepackage{amsmath,amssymb,amsfonts}
@@ -11,6 +15,7 @@
 \usepackage{graphicx}
 \usepackage{textcomp}
 \usepackage{xcolor}
+\usepackage{microtype} % line savings needed to hold the 6-page RAAICON limit
 \usepackage{booktabs}
 \usepackage{tikz}
 \usetikzlibrary{arrows.meta,positioning,shapes.geometric,fit,backgrounds}
@@ -24,8 +29,8 @@
 \title{ZT-GraphRisk: Dynamic Identity Graph Learning for Explainable Zero-Trust Risk Scoring}
 
 \author{\IEEEauthorblockN{Anonymous Author(s)}
-\IEEEauthorblockA{Paper submitted for double-blind review\\
-iCONEECT 2026}
+\IEEEauthorblockA{Paper submitted for blinded review\\
+IEEE RAAICON 2026}
 }
 
 \maketitle
@@ -90,7 +95,8 @@ devices, applications and resources---through which a compromise actually
 spreads. Second, it produces uncalibrated scores, so the operating threshold is
 guesswork and analysts drown in false positives. Third, the scores are opaque:
 an alert that cannot say \emph{why} an event is risky cannot be triaged or
-trusted.
+trusted. These gaps define our design requirements:
+\emph{relational}, \emph{calibrated}, \emph{explainable}.
 
 ZT-GraphRisk addresses these weaknesses jointly. We model the event stream as a
 \emph{dynamic identity graph}, one snapshot per time window, and learn normal
@@ -218,6 +224,10 @@ is injected as a multi-event \emph{campaign} with a recorded onset. ATO and
 token theft are short, context-anomalous bursts (impossible travel, new device);
 insider abuse is a slow, individually-plausible escalation; lateral movement
 spreads across devices and resources and is the canonical multi-hop case.
+
+\textbf{Assumptions.} The adversary may act through any
+compromised identities but cannot tamper with telemetry: logging is trusted
+and complete.
 
 \textbf{Task.} Assign every event a risk $\rho(e)\in[0,1]$ online and
 forward-looking. Ground-truth labels (\texttt{is\_malicious}, \texttt{attack\_type},
@@ -358,7 +368,8 @@ The calibrated risk maps to escalating actions (allow, step-up authentication,
 restrict, block, quarantine) by threshold. Sweeping the threshold traces a
 recall vs.\ alert-budget frontier, from which we read an honest operating
 point---the achievable recall within a chosen false-alert budget---rather than a
-single cherry-picked number.
+single cherry-picked number. In NIST SP~800-207 terms~\cite{nist207}, calibrated risk
+feeds the policy decision point; the action ladder is enforcement.
 
 \section{Experimental Setup}
 \textbf{Configurations.} Table~\ref{tab:configs} lists the two settings.
@@ -422,6 +433,52 @@ Tables~\ref{tab:comparison} and~\ref{tab:claims} report the nine-seed detection
 distribution and per-claim verdict stability. We read each pre-registered claim
 against its fixed rule on every seed and report how often it fires rather than a
 single run.
+
+\begin{table}[!t]
+\caption{Pre-registered claim verdicts across nine seeds: each cell gives the
+modal verdict and the number of seeds (of nine) on which the fixed rule returns
+it. Single-seed reporting would have shown all five ``supported'' on
+\texttt{scale\_small}.}
+\label{tab:claims}
+\centering
+\footnotesize
+\begin{tabular}{clcc}
+\toprule
+ & Claim & \texttt{small} & \texttt{large} \\
+\midrule
+C1 & Graph beats per-account & supported 6/9$^{\ast}$ & supported 9/9 \\
+C2 & Propagation helps lateral & supported 6/9 & partial 8/9 \\
+C3 & Temporal beats static & supported 5/9 & not supp.\ 8/9 \\
+C4 & Explanations localize & supported 9/9 & supported 9/9 \\
+C5 & Policy is operable & partial 8/9 & partial 9/9 \\
+\bottomrule
+\end{tabular}
+\\[3pt]
+\parbox{\columnwidth}{\footnotesize $^{\ast}$vs.\ the \emph{strongest} baseline
+(Isolation Forest); vs.\ the per-user autoencoder the graph wins 9/9 at both
+scales.}
+\end{table}
+
+\begin{table}[!t]
+\caption{Real-data validation on LANL (lateral movement, 0.11\% prevalence):
+mean over nine seeds. $^{\dagger}$uses labels.}
+\label{tab:lanl}
+\centering
+\footnotesize
+\begin{tabular}{lcc}
+\toprule
+Method & AUPRC & AUROC \\
+\midrule
+ZT-GraphRisk (full) & 0.088 & 0.931 \\
+\quad no propagation & 0.073 & 0.917 \\
+\quad static (no temporal) & 0.094 & 0.951 \\
+Expert rules & 0.071 & 0.589 \\
+Per-user autoencoder & 0.004 & 0.787 \\
+\midrule
+Supervised probe$^{\dagger}$ & 0.244 & 0.984 \\
+\bottomrule
+\end{tabular}
+\end{table}
 
 \begin{table*}[t]
 \caption{Detection on the temporal hold-out: mean\,$\pm$\,std over nine seeds
@@ -518,31 +575,6 @@ C5 as \emph{partial}: the calibrated frontier is operable, but its achievable
 recall is modest and seed-dependent (best seed 63\%), not a single cherry-picked
 number.
 
-\begin{table}[t]
-\caption{Pre-registered claim verdicts across nine seeds: each cell gives the
-modal verdict and the number of seeds (of nine) on which the fixed rule returns
-it. Single-seed reporting would have shown all five ``supported'' on
-\texttt{scale\_small}.}
-\label{tab:claims}
-\centering
-\footnotesize
-\begin{tabular}{clcc}
-\toprule
- & Claim & \texttt{small} & \texttt{large} \\
-\midrule
-C1 & Graph beats per-account & supported 6/9$^{\ast}$ & supported 9/9 \\
-C2 & Propagation helps lateral & supported 6/9 & partial 8/9 \\
-C3 & Temporal beats static & supported 5/9 & not supp.\ 8/9 \\
-C4 & Explanations localize & supported 9/9 & supported 9/9 \\
-C5 & Policy is operable & partial 8/9 & partial 9/9 \\
-\bottomrule
-\end{tabular}
-\\[3pt]
-\parbox{\columnwidth}{\footnotesize $^{\ast}$vs.\ the \emph{strongest} baseline
-(Isolation Forest); vs.\ the per-user autoencoder the graph wins 9/9 at both
-scales.}
-\end{table}
-
 \subsection{Real-data validation: LANL lateral movement}
 \label{sec:lanl}
 To test external validity we ran the \emph{same} pipeline on the LANL
@@ -565,27 +597,6 @@ regime. Absolute precision is low---a supervised probe reaches only ${\approx}0.
 AUPRC here---but the graph-over-per-account advantage carries from synthetic logs
 to real attacker behaviour.
 
-\begin{table}[t]
-\caption{Real-data validation on LANL (lateral movement, 0.11\% prevalence):
-mean over nine seeds. $^{\dagger}$uses labels.}
-\label{tab:lanl}
-\centering
-\footnotesize
-\begin{tabular}{lcc}
-\toprule
-Method & AUPRC & AUROC \\
-\midrule
-ZT-GraphRisk (full) & 0.088 & 0.931 \\
-\quad no propagation & 0.073 & 0.917 \\
-\quad static (no temporal) & 0.094 & 0.951 \\
-Expert rules & 0.071 & 0.589 \\
-Per-user autoencoder & 0.004 & 0.787 \\
-\midrule
-Supervised probe$^{\dagger}$ & 0.244 & 0.984 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
 \subsection{Discussion}
 Three findings are robust across nine seeds, two synthetic scales, \emph{and} real
 LANL red-team data: relational structure beats per-account modelling (C1),
@@ -595,6 +606,8 @@ benefit contingent on graph density; temporal recurrence is weak and
 regime-dependent. Multi-seed reporting is what makes these statements
 trustworthy: our default seed alone would have overstated C1, C5, and C3---honest
 evaluation surfaces the regime dependence that seed-chasing would bury.
+For practitioners: reconstruction over link prediction;
+propagate for bursts; labels on calibration.
 
 \section{Limitations}
 Most results are on \emph{synthetic} data, with a single real-data check (LANL,
@@ -604,7 +617,9 @@ the method and the honest, reproducible comparison, not a claim about field
 accuracy. The signature-recall metric uses generator-defined signatures, so it
 measures faithfulness to known semantics rather than discovery of unknown ones.
 Finally, the two scales are modest by design, prioritizing correctness and 4\,GB
-reproducibility over raw size.
+reproducibility over raw size. We also assume a detector-unaware adversary; robustness to
+adaptive evasion---low-error event shaping or benign-stream
+poisoning---remains open.
 
 \section{Conclusion and Future Work}
 ZT-GraphRisk is an end-to-end, explainable, reproducible system for zero-trust
@@ -617,12 +632,16 @@ work includes real federated-identity telemetry under privacy constraints,
 continuous-time temporal models, propagation that learns edge-type weights, and
 adaptive, cost-aware policy thresholds.
 
+% MiKTeX's newer pdfTeX sets back-matter heading glue looser than the build this
+% layout was reviewed in; without these trims the last reference spills to page 7.
+\vspace{-8pt}
 \section*{Reproducibility}
 The full pipeline---configs, seeds, tests, tables, and figures---is produced by a
 single command and reproduces bit-identically, with ground-truth labels used for
 evaluation only, never as features. An anonymized artifact is available at
 \url{https://anonymous.4open.science/r/zt-graphrisk}.
 
+\vspace{-8pt}
 \begin{thebibliography}{00}
 \bibitem{nist207} S. Rose et al., ``Zero trust architecture,'' NIST Special Publication 800-207, Aug. 2020.
 \bibitem{chandola} V. Chandola, A. Banerjee, and V. Kumar, ``Anomaly detection: A survey,'' ACM Comput. Surv., vol. 41, no. 3, pp. 1--58, 2009.
