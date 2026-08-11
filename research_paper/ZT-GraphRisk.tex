@@ -44,8 +44,7 @@ enterprise as a dynamic identity graph and learns normal behaviour with a
 temporal graph neural network using no attack labels. A design insight shapes
 the system: an intuitive link-prediction normalcy head is a poor anomaly
 detector---on our canonical run it scores dense malicious bursts as \emph{more}
-normal than benign traffic (area under the receiver operating characteristic
-curve, AUROC, 0.36---below random), a \emph{popularity bias} of
+normal than benign traffic (AUROC 0.36---below random), a \emph{popularity bias} of
 mutually-predictable dense edges---so we instead score normalcy by
 graph-autoencoder reconstruction error, which beats the link head on every one
 of nine seeds (0.83\,$\pm$\,0.04 vs.\ 0.55\,$\pm$\,0.11 AUROC). A
@@ -54,7 +53,7 @@ identity-to-resource edges, and the calibrated score drives a simulated
 zero-trust policy with built-in feature- and neighbour-level explanations.
 Reporting mean\,$\pm$\,std over nine seeds under a strict temporal hold-out, the
 \emph{unsupervised} graph model beats per-account modelling by roughly fivefold
-in area under the precision--recall curve (AUPRC) on every seed---and at the
+in AUPRC on every seed---and at the
 larger, sparser scale beats every baseline on every seed; explanations localize
 attacks at an 8.3$\times$ precision lift with 82\% signature recall; and the
 calibrated policy (expected calibration error 0.04) recovers 0.28\,$\pm$\,0.16 of
