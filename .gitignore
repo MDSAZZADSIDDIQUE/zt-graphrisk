@@ -53,3 +53,6 @@ Thumbs.db
 # Venue correspondence (CMT reviews, decision e-mails): confidential, keep local only.
 # The response-to-reviewers notes (*.md) are tracked.
 submissions/**/*.pdf
+# Camera-ready staging folder (copies of the paper + payment/copyright/AI forms): local only
+submissions/iccit2026/camera_ready/
+submissions/**/*.zip
