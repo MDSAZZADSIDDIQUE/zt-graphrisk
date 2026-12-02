@@ -49,3 +49,7 @@ results_lanl_seed*/
 Thumbs.db
 .vscode/
 .idea/
+
+# Venue correspondence (CMT reviews, decision e-mails): confidential, keep local only.
+# The response-to-reviewers notes (*.md) are tracked.
+submissions/**/*.pdf

@@ -18,16 +18,22 @@ a complete, reproducible pipeline on **synthetic** enterprise identity logs:
 
 ## Research claims (tested honestly)
 
-| Claim | Statement | Verdict on `scale_small` |
-|:--|:--|:--|
-| **C1** | Graph model beats user-level detectors | **supported** — graph AUPRC 0.495 vs isolation-forest 0.359, per-user-AE 0.083 |
-| **C2** | Risk propagation helps multi-hop / lateral attacks | **supported** — propagation gains: lateral +0.054, token-theft +0.282, ato +0.064; insider −0.008 (reported, not hidden) |
-| **C3** | Temporal recurrence beats a static graph | **supported** — temporal 0.495/0.927 vs static 0.423/0.873 (AUPRC/AUROC) |
-| **C4** | Explanations localize attacks | **supported** — precision@k 0.50 (10.5× lift), top feature matches the known signature in 85% of attacks |
-| **C5** | The score yields an operable policy | **supported** — recall 0.63 at 0.29 false alerts / user-day |
+Verdicts across **nine seeds** (modal verdict, and on how many of nine seeds the
+fixed rule returns it), as reported in the paper (Table II):
 
-These numbers are produced by `python -m zt_graphrisk.run` and written to
-[`results/REPORT.md`](results/REPORT.md). **Nothing is hard-coded or hand-tuned.**
+| Claim | Statement | `scale_small` | `scale_large` |
+|:--|:--|:--|:--|
+| **C1** | Graph model beats per-account detectors | supported 6/9 (9/9 vs per-user AE) | supported 9/9 |
+| **C2** | Risk propagation helps multi-hop / lateral attacks | supported 6/9 | partial 8/9 |
+| **C3** | Temporal recurrence beats a static graph | supported 5/9 | not supported 8/9 |
+| **C4** | Explanations localize attacks | supported 9/9 | supported 9/9 |
+| **C5** | The score yields an operable policy | partial 8/9 | partial 9/9 |
+
+Per-seed outputs are in [`results_seeds/`](results_seeds/); the single canonical
+run (`scale_small`, seed 42) is in [`results/REPORT.md`](results/REPORT.md). The
+seed-42 run is optimistic (it shows all five claims supported), which is why the
+paper reports the nine-seed distribution. All numbers are produced by
+`python -m zt_graphrisk.run`. **Nothing is hard-coded or hand-tuned.**
 The decision rule for each claim is fixed, in the open, in
 [`zt_graphrisk/eval/claims.py`](zt_graphrisk/eval/claims.py) — a claim can come
 back `partial` or `not supported`, and C2 is reported as net-negative on the
@@ -137,8 +143,18 @@ zt_graphrisk/
   train/     trainer (TBPTT, calibration), losses
   eval/      metrics, policy, explain, figures, tables, claims, report
   run.py     CLI entry point (data -> graph -> train -> eval)
-configs/   scripts/   tests/   results/   runs/
+configs/          scale_small / scale_large / LANL configs
+scripts/          run wrappers + multi-seed and popularity-bias figure scripts
+tests/            unit + end-to-end tests
+results/          canonical run (seed 42): REPORT.md + tables
+results_seeds/    nine-seed sweep, per scale and seed
+research_paper/   IEEE paper source (ZT-GraphRisk.tex), figures, built PDF
+submissions/      venue notes (response to reviewers); correspondence PDFs are git-ignored
+LANL_SCOPE.md     how the LANL real-data run is scoped and reproduced
 ```
+
+The paper is `research_paper/ZT-GraphRisk.tex` (IEEE ICCIT 2026). Build it with
+`pdflatex ZT-GraphRisk.tex`, run three times; `IEEEtran.cls` is in the folder.
 
 ## Evaluation protocol
 
